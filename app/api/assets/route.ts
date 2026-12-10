@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
 import type { AssetItem } from '@/lib/types';
+import { recordAuditEvent } from '@/lib/audit';
 
 export async function POST(req: Request) {
   try {
@@ -30,6 +31,12 @@ export async function POST(req: Request) {
     await db.collection('assets').insertOne({
       ...newAsset,
       createdAt: Date.now()
+    });
+    await recordAuditEvent(db, {
+      type: 'added', propertyId: newAsset.propertyId, itemId: newAsset.id,
+      itemName: newAsset.name, roomId: newAsset.roomId, spot: newAsset.subLocation,
+      summary: 'Fixed asset added to inventory', after: newAsset.condition,
+      actor: 'Host / Admin'
     });
 
     return NextResponse.json(newAsset, { status: 201 });

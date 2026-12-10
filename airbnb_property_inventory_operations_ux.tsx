@@ -19,7 +19,6 @@ import {
   Copy,
   Check,
   RefreshCw,
-  ShieldCheck,
   MapPin,
   X,
   Layers,
@@ -33,8 +32,13 @@ import {
   Menu,
   FolderPlus,
   LayoutGrid,
-  ListFilter
+  ListFilter,
+  Settings as SettingsIcon,
+  History as HistoryIcon,
+  Trash2
 } from 'lucide-react';
+import SettingsView from '@/components/SettingsView';
+import AuditHistoryView from '@/components/AuditHistoryView';
 import { CONSUMABLE_CATEGORIES, ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
 import type {
   AddItemPayload,
@@ -43,6 +47,7 @@ import type {
   AssetItem,
   ConsumableItem,
   InventoryData,
+  AppSettings,
   Property,
   RoomDef,
   RoomStats,
@@ -65,11 +70,6 @@ const getConsumableStatus = (item: ConsumableItem): 'Out of Stock' | 'Low Stock'
   if (item.currentQty === 0) return 'Out of Stock';
   if (item.currentQty <= item.reorderThreshold) return 'Low Stock';
   return 'Healthy';
-};
-
-const isWarrantyActive = (expiry: string) => {
-  if (!expiry || expiry === 'N/A') return null;
-  return new Date(expiry) >= new Date('2026-12-10');
 };
 
 const RoomIcon = ({ type, className = 'w-4 h-4' }: { type: string; className?: string }) => {
@@ -101,6 +101,11 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   const [rooms, setRooms] = useState<RoomDef[]>(initialData?.rooms ?? []);
   const [consumables, setConsumables] = useState<ConsumableItem[]>(initialData?.consumables ?? []);
   const [assets, setAssets] = useState<AssetItem[]>(initialData?.assets ?? []);
+  const [settings, setSettings] = useState<AppSettings>(initialData?.settings ?? {
+    id: 'app-settings', workspaceName: 'HostVault', workspaceSubtitle: 'Airbnb Inventory OS',
+    managerName: '', currency: 'INR', defaultReorderPercent: 40, defaultSupplier: '',
+    autoFlagTurnoverDamage: true, includeSpotInReorderExport: true
+  });
   const [isLoadingData, setIsLoadingData] = useState(!initialData);
 
   // Global Property & Navigation State
@@ -132,6 +137,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
   const [copiedReorderList, setCopiedReorderList] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [auditInitialQuery, setAuditInitialQuery] = useState('');
 
   // Turnover Inspection State
   const [turnoverPropertyId, setTurnoverPropertyId] = useState(
@@ -157,6 +163,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
         setRooms(data.rooms);
         setConsumables(data.consumables);
         setAssets(data.assets);
+        setSettings(data.settings);
         if (data.properties[0]) {
           setSelectedPropertyId(data.properties[0].id);
           setTurnoverPropertyId(data.properties[0].id);
@@ -365,6 +372,49 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     }
   };
 
+  const handleMoveConsumable = async (item: ConsumableItem, subLocation: string) => {
+    const previous = consumables;
+    setConsumables((prev) => prev.map((current) => current.id === item.id ? { ...current, subLocation } : current));
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(item.id)}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subLocation })
+      });
+      if (!res.ok) throw new Error('Location update failed');
+      const updated: ConsumableItem = await res.json();
+      setConsumables((prev) => prev.map((current) => current.id === item.id ? updated : current));
+      triggerToast(`Moved "${item.name}" to ${subLocation}`);
+    } catch {
+      setConsumables(previous);
+      triggerToast('Failed to update item location');
+    }
+  };
+
+  const handleDeleteAsset = async (asset: AssetItem) => {
+    if (!window.confirm(`Remove ${asset.name} from inventory?`)) return;
+    try {
+      const res = await fetch(`/api/assets/${encodeURIComponent(asset.id)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      setAssets((prev) => prev.filter((item) => item.id !== asset.id));
+      triggerToast(`Removed "${asset.name}"`);
+    } catch { triggerToast('Failed to remove fixed asset'); }
+  };
+
+  const handleDeleteConsumable = async (item: ConsumableItem) => {
+    if (!window.confirm(`Remove ${item.name} from inventory?`)) return;
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error('Delete failed');
+      setConsumables((prev) => prev.filter((current) => current.id !== item.id));
+      triggerToast(`Removed "${item.name}"`);
+    } catch { triggerToast('Failed to remove consumable'); }
+  };
+
+  const showItemHistory = (name: string) => {
+    setAuditInitialQuery(name);
+    setActiveView('audit');
+    setMobileNavOpen(false);
+  };
+
   const handleUpdateAsset = async (updatedAsset: AssetItem) => {
     const previous = assets;
     setAssets((prev) => prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a)));
@@ -446,6 +496,82 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     } catch {
       triggerToast('Failed to save new room to database');
     }
+  };
+
+  const handleAddProperty = async (payload: {
+    name: string; shortName: string; location: string; status: string;
+    nextCheckIn: string; lastGuest: string; assignStandardRooms: boolean;
+  }) => {
+    const res = await fetch('/api/properties', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('Failed to add property');
+    const data: { property: Property; rooms?: RoomDef[] } = await res.json();
+    setProperties((prev) => [...prev, data.property]);
+    if (data.rooms) setRooms(data.rooms);
+    setSelectedPropertyId(data.property.id);
+    setTurnoverPropertyId(data.property.id);
+    triggerToast(`Added property "${data.property.name}"`);
+  };
+
+  const handleUpdateProperty = async (id: string, updates: Partial<Property>) => {
+    const res = await fetch(`/api/properties/${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates)
+    });
+    if (!res.ok) throw new Error('Failed to update property');
+    const saved: Property = await res.json();
+    setProperties((prev) => prev.map((property) => property.id === id ? saved : property));
+    triggerToast(`Updated property "${saved.name}"`);
+  };
+
+  const handleDeleteProperty = async (id: string) => {
+    const res = await fetch(`/api/properties/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete property');
+    setProperties((prev) => prev.filter((property) => property.id !== id));
+    setAssets((prev) => prev.filter((asset) => asset.propertyId !== id));
+    setConsumables((prev) => prev.filter((item) => item.propertyId !== id));
+    setRooms((prev) => prev.map((room) => ({ ...room, properties: room.properties.filter((propertyId) => propertyId !== id) })));
+    if (selectedPropertyId === id) setSelectedPropertyId('all');
+    if (turnoverPropertyId === id) setTurnoverPropertyId(properties.find((property) => property.id !== id)?.id ?? '');
+    triggerToast('Property and its inventory were deleted');
+  };
+
+  const handleUpdateRoom = async (id: string, updates: Partial<RoomDef>) => {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates)
+    });
+    if (!res.ok) throw new Error('Failed to update room');
+    const saved: RoomDef = await res.json();
+    setRooms((prev) => prev.map((room) => room.id === id ? saved : room));
+    triggerToast(`Updated room "${saved.name}"`);
+  };
+
+  const handleDeleteRoom = async (id: string) => {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete room');
+    setRooms((prev) => prev.filter((room) => room.id !== id));
+    triggerToast('Room deleted');
+  };
+
+  const handleUpdateSettings = async (updates: Partial<AppSettings>) => {
+    const res = await fetch('/api/settings', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updates)
+    });
+    if (!res.ok) throw new Error('Failed to save settings');
+    setSettings(await res.json());
+    triggerToast('Settings saved');
+  };
+
+  const handleResetDatabase = async () => {
+    const res = await fetch('/api/seed', { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to restore starter dataset');
+    const data: InventoryData = await res.json();
+    setProperties(data.properties); setRooms(data.rooms); setAssets(data.assets);
+    setConsumables(data.consumables); setSettings(data.settings);
+    setSelectedPropertyId(data.properties[0]?.id ?? 'all');
+    setTurnoverPropertyId(data.properties[0]?.id ?? '');
+    setActiveRoomId(data.rooms[0]?.id ?? '');
+    triggerToast('Starter dataset restored');
   };
 
   const handleCopyReorderList = () => {
@@ -615,87 +741,53 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   // ============================================================================
   // REUSABLE CARD RENDERERS FOR ASSETS & CONSUMABLES
   // ============================================================================
-  const renderAssetCard = (asset: AssetItem, showSpotBadge = true) => {
-    const warrantyOk = isWarrantyActive(asset.warrantyExpiry);
-    const condStyle =
-      ({
-        Excellent: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        Good: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        'Needs Repair': 'bg-amber-50 text-amber-800 border-amber-200',
-        Damaged: 'bg-rose-50 text-rose-700 border-rose-200'
-      } as Record<string, string>)[asset.condition] || 'bg-slate-100 text-slate-700 border-slate-200';
-
+  const renderAssetCard = (asset: AssetItem, _showSpotBadge = true) => {
+    const spots = ROOM_SPOT_SUGGESTIONS[asset.roomId] || ROOM_SPOT_SUGGESTIONS.default;
+    const locationOptions = spots.includes(asset.subLocation) ? spots : [asset.subLocation, ...spots];
     return (
-      <div
-        key={asset.id}
-        onClick={() => setSelectedAsset(asset)}
-        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 hover:border-slate-400 transition-all cursor-pointer group flex flex-col justify-between shadow-2xs"
-      >
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${condStyle}`}
-              >
-                {asset.condition}
-              </span>
-              {showSpotBadge && asset.subLocation && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
-                  <MapPin className="w-3 h-3" />
-                  {asset.subLocation}
-                </span>
-              )}
-              {selectedPropertyId === 'all' && (
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600">
-                  {getPropertyBadgeName(asset.propertyId)}
-                </span>
-              )}
-            </div>
-            <span className="text-[11px] font-mono text-slate-400">#{asset.serialId}</span>
+      <article key={asset.id} onClick={() => setSelectedAsset(asset)}
+        className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors cursor-pointer shadow-2xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-indigo-700 bg-indigo-50 border border-indigo-200">Fixed Asset</span>
+            <span className="truncate text-xs text-slate-500">{asset.condition}</span>
           </div>
-
-          <h3 className="font-bold text-slate-900 text-sm sm:text-base group-hover:text-[#FF385C] transition-colors">
-            {asset.name}
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Brand/Model:{' '}
-            <strong className="font-medium text-slate-700">{asset.brandModel}</strong> •
-            Purchased: {asset.purchaseDate}
-          </p>
-
-          <p className="mt-3 text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5 border border-slate-100 line-clamp-2">
-            {asset.notes}
-          </p>
-        </div>
-
-        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-          <div>
-            <span className="text-slate-400">Value: </span>
-            <strong className="text-slate-900">{formatINR(asset.purchaseCost)}</strong>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {warrantyOk !== null && (
-              <span
-                className={`hidden sm:flex items-center gap-1 font-medium ${warrantyOk ? 'text-emerald-600' : 'text-slate-400'
-                  }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                {warrantyOk ? `Warranty: ${asset.warrantyExpiry}` : 'Expired'}
-              </span>
-            )}
-            <span className="text-[#FF385C] font-semibold flex items-center gap-0.5">
-              Inspect / Move <ChevronRight className="w-3.5 h-3.5" />
-            </span>
+          <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+            <button type="button" title={`View history for ${asset.name}`} aria-label={`View history for ${asset.name}`}
+              onClick={() => showItemHistory(asset.name)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
+              <HistoryIcon className="w-4 h-4" />
+            </button>
+            <button type="button" title={`Remove ${asset.name}`} aria-label={`Remove ${asset.name}`}
+              onClick={() => handleDeleteAsset(asset)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+              <Trash2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
-      </div>
+        {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(asset.propertyId)}</p>}
+        <h3 className="mt-2 font-bold text-slate-900 text-sm sm:text-base leading-snug">{asset.name}</h3>
+        <p className="mt-1 text-xs text-slate-500 truncate">{asset.brandModel} · Tag: {asset.serialId} · {formatINR(asset.purchaseCost)}</p>
+        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+          <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
+          <select aria-label={`Location for ${asset.name}`} value={asset.subLocation}
+            onChange={(e) => handleUpdateAsset({ ...asset, subLocation: e.target.value })}
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
+            {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
+          </select>
+          <select aria-label={`Condition for ${asset.name}`} value={asset.condition}
+            onChange={(e) => handleUpdateAsset({ ...asset, condition: e.target.value })}
+            className={`min-w-0 w-[8.5rem] rounded-lg border px-2.5 py-2 text-xs font-semibold ${asset.condition === 'Damaged' ? 'border-rose-200 bg-rose-50 text-rose-700' : asset.condition === 'Needs Repair' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
+            {[...new Set(['Excellent', 'Good', 'Needs Repair', 'Damaged', asset.condition])].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
+          </select>
+        </div>
+      </article>
     );
   };
 
-  const renderConsumableCard = (item: ConsumableItem, showSpotBadge = true) => {
+  const renderConsumableCard = (item: ConsumableItem, _showSpotBadge = true) => {
     const status = getConsumableStatus(item);
     const pct = Math.min(100, Math.round((item.currentQty / item.parLevel) * 100));
+    const spots = ROOM_SPOT_SUGGESTIONS[item.roomId] || ROOM_SPOT_SUGGESTIONS.default;
+    const locationOptions = spots.includes(item.subLocation) ? spots : [item.subLocation, ...spots];
     const statusConfig = {
       'Out of Stock': {
         badge: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -712,96 +804,47 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     }[status];
 
     return (
-      <div
-        key={item.id}
-        className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col justify-between hover:border-slate-300 transition-all shadow-2xs"
-      >
-        <div>
-          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${statusConfig.badge}`}
-              >
-                {status}
-              </span>
-              {showSpotBadge && item.subLocation && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/80">
-                  <MapPin className="w-3 h-3" />
-                  {item.subLocation}
-                </span>
-              )}
-            </div>
-            {selectedPropertyId === 'all' && (
-              <span className="text-[11px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                {getPropertyBadgeName(item.propertyId)}
-              </span>
-            )}
+      <article key={item.id} className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-teal-700 bg-teal-50 border border-teal-200">Consumable</span>
+            <span className="truncate text-xs text-slate-500">{item.category}</span>
           </div>
-
-          <h3 className="font-bold text-slate-900 text-sm sm:text-base leading-snug">
-            {item.name}
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {item.category} • {formatINR(item.unitCost)} / {item.unit}
-          </p>
-
-          {/* Par-Level Progress Bar */}
-          <div className="mt-4">
-            <div className="flex items-baseline justify-between text-xs mb-1.5">
-              <span className="text-slate-600 font-medium">
-                Stock: <strong className="text-slate-900 text-sm">{item.currentQty}</strong> /{' '}
-                {item.parLevel} {item.unit}
-              </span>
-              <span className="text-slate-400">Min ≤ {item.reorderThreshold}</span>
-            </div>
-            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${statusConfig.bar}`}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button type="button" title={`View history for ${item.name}`} aria-label={`View history for ${item.name}`}
+              onClick={() => showItemHistory(item.name)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
+              <HistoryIcon className="w-4 h-4" />
+            </button>
+            <button type="button" title={`Remove ${item.name}`} aria-label={`Remove ${item.name}`}
+              onClick={() => handleDeleteConsumable(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50">
+              <Trash2 className="w-4 h-4" />
+            </button>
           </div>
         </div>
-
-        <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
-          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-            <button
-              type="button"
-              aria-label="Decrease stock"
-              onClick={() => handleAdjustConsumable(item.id, -1)}
-              disabled={item.currentQty === 0}
-              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white disabled:opacity-40 cursor-pointer"
-            >
-              -
-            </button>
-            <span className="px-2 text-xs font-bold text-slate-900">
-              {item.currentQty} {item.unit}
-            </span>
-            <button
-              type="button"
-              aria-label="Increase stock"
-              onClick={() => handleAdjustConsumable(item.id, 1)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white cursor-pointer"
-            >
-              +
-            </button>
+        {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(item.propertyId)}</p>}
+        <h3 className="mt-2 font-bold text-slate-900 text-sm sm:text-base leading-snug">{item.name}</h3>
+        <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
+        <div className="mt-4 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
+          <select aria-label={`Location for ${item.name}`} value={item.subLocation}
+            onChange={(e) => handleMoveConsumable(item, e.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
+            {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
+          </select>
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+            <button type="button" aria-label="Decrease stock" onClick={() => handleAdjustConsumable(item.id, -1)} disabled={item.currentQty === 0}
+              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white disabled:opacity-40">−</button>
+            <span className={`min-w-[3.5rem] text-center px-1 text-xs font-bold ${status === 'Healthy' ? 'text-slate-900' : 'text-rose-600'}`}>{item.currentQty}/{item.parLevel}</span>
+            <button type="button" aria-label="Increase stock" onClick={() => handleAdjustConsumable(item.id, 1)}
+              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white">+</button>
           </div>
-
-          {item.currentQty < item.parLevel ? (
-            <button
-              type="button"
-              onClick={() => handleRestockToPar(item.id)}
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Restock ({item.parLevel})
-            </button>
-          ) : (
-            <span className="text-xs font-semibold text-emerald-600 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" /> At Par
-            </span>
-          )}
+          {item.currentQty < item.parLevel && <button type="button" onClick={() => handleRestockToPar(item.id)}
+            className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Restock</button>}
         </div>
-      </div>
+        <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className={`h-full rounded-full transition-all duration-300 ${statusConfig.bar}`} style={{ width: `${pct}%` }} />
+        </div>
+      </article>
     );
   };
 
@@ -919,6 +962,14 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 Turnover Check
               </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => { setActiveView('audit'); setMobileNavOpen(false); }}
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'audit' ? 'bg-[#FF385C]/10 text-[#FF385C]' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}
+            >
+              <span className="flex items-center gap-2.5"><HistoryIcon className="w-4 h-4 shrink-0" />Audit History</span>
             </button>
           </div>
         </div>
@@ -1081,7 +1132,15 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       </div>
 
       {/* Bottom Add Room Footer Button */}
-      <div className="p-3.5 border-t border-slate-200 shrink-0">
+      <div className="p-3.5 border-t border-slate-200 shrink-0 space-y-2">
+        <button
+          type="button"
+          onClick={() => { setActiveView('settings'); setMobileNavOpen(false); }}
+          className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${activeView === 'settings' ? 'bg-[#FF385C]/10 border-[#FF385C]/30 text-[#FF385C]' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'}`}
+        >
+          <SettingsIcon className="w-3.5 h-3.5" />
+          <span>Settings</span>
+        </button>
         <button
           onClick={() => setShowAddRoomModal(true)}
           className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
@@ -1149,6 +1208,12 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
               {activeView === 'turnover' && (
                 <span className="font-bold text-slate-900">Turnover Inspection</span>
               )}
+              {activeView === 'settings' && (
+                <span className="font-bold text-slate-900">Settings</span>
+              )}
+              {activeView === 'audit' && (
+                <span className="font-bold text-slate-900">Audit History</span>
+              )}
               {isLoadingData && (
             <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
               Loading inventory from MongoDB...
@@ -1192,7 +1257,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
               )}
             </div>
 
-            <button
+            {activeView !== 'settings' && <button
               onClick={() =>
                 setAddModalConfig({
                   type: activeSubSection === 'assets' ? 'asset' : 'consumable',
@@ -1207,7 +1272,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
             >
               <Plus className="w-4 h-4" />
               <span>Add Item</span>
-            </button>
+            </button>}
           </div>
         </header>
 
@@ -1221,6 +1286,25 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
         {/* MAIN CONTENT BODY */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6">
+          {activeView === 'audit' && !isLoadingData && (
+            <AuditHistoryView properties={properties} rooms={rooms} selectedPropertyId={selectedPropertyId} />
+          )}
+          {activeView === 'settings' && !isLoadingData && (
+            <SettingsView
+              properties={properties}
+              rooms={rooms}
+              assets={assets}
+              consumables={consumables}
+              settings={settings}
+              onAddProperty={handleAddProperty}
+              onUpdateProperty={handleUpdateProperty}
+              onDeleteProperty={handleDeleteProperty}
+              onUpdateRoom={handleUpdateRoom}
+              onDeleteRoom={handleDeleteRoom}
+              onUpdateSettings={handleUpdateSettings}
+              onResetDatabase={handleResetDatabase}
+            />
+          )}
           {/* =================================================================
               VIEW A: ROOM & SPOT/FURNITURE WORKSPACE
           ================================================================= */}
@@ -1516,32 +1600,11 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
                           {/* Collapsible Spot Body */}
                           {!isCollapsed && (
-                            <div className="p-5 space-y-5 bg-white">
-                              {group.assets.length > 0 && (
-                                <div>
-                                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
-                                    <Armchair className="w-3.5 h-3.5" />
-                                    <span>Fixed Assets in {group.spotName}</span>
-                                  </h3>
-                                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                                    {group.assets.map((asset) => renderAssetCard(asset, false))}
-                                  </div>
-                                </div>
-                              )}
-
-                              {group.consumables.length > 0 && (
-                                <div>
-                                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
-                                    <Package className="w-3.5 h-3.5" />
-                                    <span>Consumables & Amenities in {group.spotName}</span>
-                                  </h3>
-                                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                    {group.consumables.map((con) =>
-                                      renderConsumableCard(con, false)
-                                    )}
-                                  </div>
-                                </div>
-                              )}
+                            <div className="p-4 sm:p-5 bg-white">
+                              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                {group.assets.map((asset) => renderAssetCard(asset, false))}
+                                {group.consumables.map((con) => renderConsumableCard(con, false))}
+                              </div>
                             </div>
                           )}
                         </div>

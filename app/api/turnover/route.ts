@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
 import type { AssetCheck, AssetItem, ConsumableItem } from '@/lib/types';
+import { recordAuditEvent } from '@/lib/audit';
 
 export async function POST(req: Request) {
   try {
@@ -36,14 +37,29 @@ export async function POST(req: Request) {
       });
       if (ops.length > 0) {
         await consumablesCol.bulkWrite(ops);
+        await Promise.all(targetCons.map((item) => {
+          const used = consumableUsage[item.id] || 0;
+          const nextQty = Math.max(0, item.currentQty - used);
+          return used > 0 ? recordAuditEvent(db, {
+            type: 'turnover', propertyId: item.propertyId, itemId: item.id,
+            itemName: item.name, roomId: item.roomId, spot: item.subLocation,
+            summary: `Deducted ${used} ${item.unit} after guest checkout turnover`,
+            before: `${item.currentQty} ${item.unit}`, after: `${nextQty} ${item.unit}`, actor: 'Housekeeping Staff'
+          }) : Promise.resolve();
+        }));
       }
     }
 
-    // 2. Flag damaged/missing assets
+    // 2. Flag damaged/missing assets (when autoFlagTurnoverDamage is enabled)
+    const settingsDoc = await db
+      .collection<{ autoFlagTurnoverDamage?: boolean }>('settings')
+      .findOne({ id: 'app-settings' });
+    const shouldAutoFlag = settingsDoc?.autoFlagTurnoverDamage !== false;
+
     const flaggedEntries = Object.entries(assetChecks).filter(
       ([, check]) => check && check.status === 'Flagged'
     );
-    if (flaggedEntries.length > 0) {
+    if (shouldAutoFlag && flaggedEntries.length > 0) {
       const targetAssets = await assetsCol
         .find({ propertyId, id: { $in: flaggedEntries.map(([id]) => id) } })
         .toArray();
@@ -67,6 +83,16 @@ export async function POST(req: Request) {
       });
       if (ops.length > 0) {
         await assetsCol.bulkWrite(ops);
+        await Promise.all(targetAssets.map((asset) => {
+          const check = assetChecks[asset.id];
+          if (check?.status !== 'Flagged') return Promise.resolve();
+          return recordAuditEvent(db, {
+            type: 'condition', propertyId: asset.propertyId, itemId: asset.id,
+            itemName: asset.name, roomId: asset.roomId, spot: asset.subLocation,
+            summary: `Condition updated to Needs Repair${check.note ? ` (${check.note})` : ''}`,
+            before: asset.condition, after: 'Needs Repair', actor: 'Housekeeping Staff'
+          });
+        }));
       }
     }
 
@@ -80,6 +106,7 @@ export async function POST(req: Request) {
       consumableUsage,
       flaggedCount,
       totalUsedItems,
+      auditLogged: true,
       completedAt: new Date().toISOString()
     });
 

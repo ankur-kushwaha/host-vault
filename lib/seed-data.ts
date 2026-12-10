@@ -1,5 +1,17 @@
 import { Db } from 'mongodb';
-import type { AssetItem, ConsumableItem, InventoryData, Property, RoomDef } from './types';
+import type { AppSettings, AssetItem, ConsumableItem, InventoryData, Property, RoomDef } from './types';
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  id: 'app-settings',
+  workspaceName: 'HostVault',
+  workspaceSubtitle: 'Airbnb Inventory OS',
+  managerName: 'Host Operations',
+  currency: 'INR',
+  defaultReorderPercent: 40,
+  defaultSupplier: 'Blinkit / Local Vendor',
+  autoFlagTurnoverDamage: true,
+  includeSpotInReorderExport: true
+};
 
 export const DEFAULT_PROPERTIES: Property[] = [
   {
@@ -626,25 +638,29 @@ export async function ensureSeeded(db: Db): Promise<void> {
       const roomsCol = db.collection<RoomDef>('rooms');
       const consumablesCol = db.collection<ConsumableItem>('consumables');
       const assetsCol = db.collection<AssetItem>('assets');
+      const settingsCol = db.collection<AppSettings>('settings');
 
       await Promise.all([
         propertiesCol.createIndex({ id: 1 }, { unique: true }),
         roomsCol.createIndex({ id: 1 }, { unique: true }),
         consumablesCol.createIndex({ id: 1 }, { unique: true }),
         assetsCol.createIndex({ id: 1 }, { unique: true }),
+        settingsCol.createIndex({ id: 1 }, { unique: true }),
       ]);
 
-      const [propCount, roomCount, conCount, astCount] = await Promise.all([
+      const [propCount, roomCount, conCount, astCount, settingsCount] = await Promise.all([
         propertiesCol.estimatedDocumentCount(),
         roomsCol.estimatedDocumentCount(),
         consumablesCol.estimatedDocumentCount(),
         assetsCol.estimatedDocumentCount(),
+        settingsCol.estimatedDocumentCount(),
       ]);
 
       if (propCount === 0) await propertiesCol.insertMany(DEFAULT_PROPERTIES);
       if (roomCount === 0) await roomsCol.insertMany(DEFAULT_ROOMS);
       if (conCount === 0) await consumablesCol.insertMany(DEFAULT_CONSUMABLES);
       if (astCount === 0) await assetsCol.insertMany(DEFAULT_ASSETS);
+      if (settingsCount === 0) await settingsCol.insertOne({ ...DEFAULT_SETTINGS });
     })().catch((err) => {
       seedPromise = null;
       throw err;
@@ -654,15 +670,34 @@ export async function ensureSeeded(db: Db): Promise<void> {
   return seedPromise;
 }
 
+export async function resetDatabaseToDefaults(db: Db): Promise<InventoryData> {
+  await Promise.all([
+    db.collection('properties').deleteMany({}),
+    db.collection('rooms').deleteMany({}),
+    db.collection('consumables').deleteMany({}),
+    db.collection('assets').deleteMany({}),
+    db.collection('settings').deleteMany({}),
+  ]);
+  seedPromise = null;
+  return getInventoryFromDb(db);
+}
+
 export async function getInventoryFromDb(db: Db): Promise<InventoryData> {
   await ensureSeeded(db);
 
-  const [properties, rooms, consumables, assets] = await Promise.all([
+  const [properties, rooms, consumables, assets, settingsDoc] = await Promise.all([
     db.collection<Property>('properties').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection<RoomDef>('rooms').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection<ConsumableItem>('consumables').find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
     db.collection<AssetItem>('assets').find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
+    db.collection<AppSettings>('settings').findOne({ id: 'app-settings' }, { projection: { _id: 0 } }),
   ]);
 
-  return { properties, rooms, consumables, assets };
+  return {
+    properties,
+    rooms,
+    consumables,
+    assets,
+    settings: settingsDoc ?? { ...DEFAULT_SETTINGS },
+  };
 }

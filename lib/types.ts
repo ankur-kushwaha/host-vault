@@ -46,6 +46,42 @@ export interface AssetItem {
   repairEstimate: number;
 }
 
+export interface AppSettings {
+  id: string;
+  workspaceName: string;
+  workspaceSubtitle: string;
+  managerName: string;
+  currency: 'INR' | 'USD' | 'EUR' | 'GBP';
+  defaultReorderPercent: number;
+  defaultSupplier: string;
+  autoFlagTurnoverDamage: boolean;
+  includeSpotInReorderExport: boolean;
+}
+
+export type AuditEventType =
+  | 'turnover'
+  | 'restock'
+  | 'stock'
+  | 'condition'
+  | 'spot'
+  | 'added'
+  | 'removed';
+
+export interface AuditEvent {
+  id: string;
+  type: AuditEventType;
+  propertyId: string;
+  itemId: string;
+  itemName: string;
+  roomId: string;
+  spot: string;
+  summary: string;
+  before?: string | number;
+  after?: string | number;
+  actor: string;
+  createdAt: string;
+}
+
 export interface RoomStats {
   assetsCount: number;
   consumablesCount: number;
@@ -101,4 +137,5 @@ export interface InventoryData {
   rooms: RoomDef[];
   consumables: ConsumableItem[];
   assets: AssetItem[];
+  settings: AppSettings;
 }

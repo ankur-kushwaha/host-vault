@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
 import { CONSUMABLE_CATEGORIES } from '@/lib/constants';
 import type { ConsumableItem } from '@/lib/types';
+import { recordAuditEvent } from '@/lib/audit';
 
 export async function POST(req: Request) {
   try {
@@ -11,8 +12,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Consumable name is required' }, { status: 400 });
     }
 
+    const db = await getDb();
+    const settingsDoc = await db
+      .collection<{ defaultReorderPercent?: number; defaultSupplier?: string }>('settings')
+      .findOne({ id: 'app-settings' });
+
     const parLevel = Math.max(1, Number(body.parLevel || 1));
     const currentQty = Math.max(0, Number(body.currentQty || 0));
+    const reorderPct = (settingsDoc?.defaultReorderPercent ?? 40) / 100;
     const newItem: ConsumableItem = {
       id: `con-${Date.now()}`,
       propertyId: String(body.propertyId),
@@ -22,16 +29,21 @@ export async function POST(req: Request) {
       category: String(body.category || CONSUMABLE_CATEGORIES[0]),
       currentQty,
       parLevel,
-      reorderThreshold: Math.max(1, Math.floor(parLevel * 0.4)),
+      reorderThreshold: Math.max(1, Math.floor(parLevel * reorderPct)),
       unit: String(body.unit || 'pcs'),
       unitCost: Math.max(0, Number(body.unitCost || 0)),
-      supplier: String(body.supplier || 'Blinkit / Local Vendor')
+      supplier: String(body.supplier || settingsDoc?.defaultSupplier || 'Blinkit / Local Vendor')
     };
 
-    const db = await getDb();
     await db.collection('consumables').insertOne({
       ...newItem,
       createdAt: Date.now()
+    });
+    await recordAuditEvent(db, {
+      type: 'added', propertyId: newItem.propertyId, itemId: newItem.id,
+      itemName: newItem.name, roomId: newItem.roomId, spot: newItem.subLocation,
+      summary: 'Consumable added to inventory', after: newItem.currentQty,
+      actor: 'Host / Admin'
     });
 
     return NextResponse.json(newItem, { status: 201 });

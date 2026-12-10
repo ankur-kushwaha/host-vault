@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
 import type { AssetItem } from '@/lib/types';
+import { recordAuditEvent } from '@/lib/audit';
 
 export async function PATCH(
   req: Request,
@@ -33,6 +34,25 @@ export async function PATCH(
 
     await col.updateOne({ id }, { $set: updates });
 
+    if (existing.condition !== updates.condition) {
+      await recordAuditEvent(db, {
+        type: 'condition', propertyId: existing.propertyId, itemId: existing.id,
+        itemName: existing.name, roomId: updates.roomId || existing.roomId,
+        spot: updates.subLocation || existing.subLocation,
+        summary: `Condition updated to ${updates.condition}${updates.notes !== existing.notes ? ` (${updates.notes})` : ''}`,
+        before: existing.condition, after: updates.condition, actor: 'Host / Inspector'
+      });
+    }
+    if (existing.roomId !== updates.roomId || existing.subLocation !== updates.subLocation) {
+      await recordAuditEvent(db, {
+        type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
+        itemName: existing.name, roomId: updates.roomId || existing.roomId,
+        spot: updates.subLocation || existing.subLocation,
+        summary: `Moved from ${existing.subLocation} to ${updates.subLocation}`,
+        before: existing.subLocation, after: updates.subLocation, actor: 'Host / Admin'
+      });
+    }
+
     return NextResponse.json({ ...existing, ...updates });
   } catch (error) {
     console.error('PATCH /api/assets/[id] failed:', error);
@@ -50,10 +70,19 @@ export async function DELETE(
   try {
     const { id } = await context.params;
     const db = await getDb();
-    const res = await db.collection<AssetItem>('assets').deleteOne({ id });
+    const col = db.collection<AssetItem>('assets');
+    const existing = await col.findOne({ id }, { projection: { _id: 0 } });
+    if (!existing) return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    const res = await col.deleteOne({ id });
     if (res.deletedCount === 0) {
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
+    await recordAuditEvent(db, {
+      type: 'removed', propertyId: existing.propertyId, itemId: existing.id,
+      itemName: existing.name, roomId: existing.roomId, spot: existing.subLocation,
+      summary: 'Fixed asset removed from inventory', before: existing.condition,
+      actor: 'Host / Admin'
+    });
     return NextResponse.json({ deleted: true, id });
   } catch (error) {
     console.error('DELETE /api/assets/[id] failed:', error);
