@@ -1,0 +1,65 @@
+import { NextResponse } from 'next/server';
+import { getDb } from '@/lib/mongodb';
+import type { AssetItem } from '@/lib/types';
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = await req.json();
+    const db = await getDb();
+    const col = db.collection<AssetItem>('assets');
+
+    const existing = await col.findOne({ id }, { projection: { _id: 0 } });
+    if (!existing) {
+      return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    }
+
+    const updates: Partial<AssetItem> = {
+      condition: typeof body.condition === 'string' ? body.condition : existing.condition,
+      roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
+      subLocation:
+        typeof body.subLocation === 'string'
+          ? body.subLocation.trim() || 'General Room Area'
+          : existing.subLocation,
+      notes: typeof body.notes === 'string' ? body.notes : existing.notes,
+      repairEstimate:
+        typeof body.repairEstimate === 'number'
+          ? Math.max(0, body.repairEstimate)
+          : existing.repairEstimate
+    };
+
+    await col.updateOne({ id }, { $set: updates });
+
+    return NextResponse.json({ ...existing, ...updates });
+  } catch (error) {
+    console.error('PATCH /api/assets/[id] failed:', error);
+    return NextResponse.json(
+      { error: 'Failed to update asset in MongoDB' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const db = await getDb();
+    const res = await db.collection<AssetItem>('assets').deleteOne({ id });
+    if (res.deletedCount === 0) {
+      return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
+    }
+    return NextResponse.json({ deleted: true, id });
+  } catch (error) {
+    console.error('DELETE /api/assets/[id] failed:', error);
+    return NextResponse.json(
+      { error: 'Failed to delete asset in MongoDB' },
+      { status: 500 }
+    );
+  }
+}

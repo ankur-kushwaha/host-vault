@@ -1,0 +1,104 @@
+export interface Property {
+  id: string;
+  name: string;
+  shortName: string;
+  location: string;
+  status: string;
+  nextCheckIn: string;
+  lastGuest: string;
+}
+
+export interface RoomDef {
+  id: string;
+  name: string;
+  icon: string;
+  properties: string[];
+}
+
+export interface ConsumableItem {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  subLocation: string;
+  name: string;
+  category: string;
+  currentQty: number;
+  parLevel: number;
+  reorderThreshold: number;
+  unit: string;
+  unitCost: number;
+  supplier: string;
+}
+
+export interface AssetItem {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  subLocation: string;
+  name: string;
+  brandModel: string;
+  purchaseDate: string;
+  purchaseCost: number;
+  warrantyExpiry: string;
+  serialId: string;
+  condition: string;
+  notes: string;
+  repairEstimate: number;
+}
+
+export interface RoomStats {
+  assetsCount: number;
+  consumablesCount: number;
+  totalItems: number;
+  spotsCount: number;
+  lowConsumablesCount?: number;
+  damagedAssetsCount?: number;
+  hasCriticalAlert?: boolean;
+  hasWarningAlert?: boolean;
+  totalAssetValue: number;
+  healthScore: number;
+}
+
+export interface SpotGroup {
+  spotName: string;
+  assets: AssetItem[];
+  consumables: ConsumableItem[];
+}
+
+export interface AddModalConfig {
+  type: 'asset' | 'consumable';
+  roomId: string;
+  subLocation: string;
+}
+
+export interface AssetCheck {
+  status: string;
+  note: string;
+}
+
+export interface AddItemPayload {
+  propertyId: string;
+  roomId: string;
+  subLocation?: string;
+  name: string;
+  category?: string;
+  currentQty?: number | string;
+  parLevel?: number | string;
+  unit?: string;
+  unitCost?: number | string;
+  supplier?: string;
+  brandModel?: string;
+  purchaseDate?: string;
+  purchaseCost?: number | string;
+  warrantyExpiry?: string;
+  serialId?: string;
+  condition?: string;
+  notes?: string;
+}
+
+export interface InventoryData {
+  properties: Property[];
+  rooms: RoomDef[];
+  consumables: ConsumableItem[];
+  assets: AssetItem[];
+}

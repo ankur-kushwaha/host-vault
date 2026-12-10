@@ -35,745 +35,19 @@ import {
   LayoutGrid,
   ListFilter
 } from 'lucide-react';
-
-// ============================================================================
-// INITIAL REALISTIC AIRBNB HOST DATA (INR ₹, 7-ROOM + SPOT/ZONE ATTRIBUTES)
-// ============================================================================
-
-interface Property {
-  id: string;
-  name: string;
-  shortName: string;
-  location: string;
-  status: string;
-  nextCheckIn: string;
-  lastGuest: string;
-}
-
-interface RoomDef {
-  id: string;
-  name: string;
-  icon: string;
-  properties: string[];
-}
-
-interface ConsumableItem {
-  id: string;
-  propertyId: string;
-  roomId: string;
-  subLocation: string;
-  name: string;
-  category: string;
-  currentQty: number;
-  parLevel: number;
-  reorderThreshold: number;
-  unit: string;
-  unitCost: number;
-  supplier: string;
-}
-
-interface AssetItem {
-  id: string;
-  propertyId: string;
-  roomId: string;
-  subLocation: string;
-  name: string;
-  brandModel: string;
-  purchaseDate: string;
-  purchaseCost: number;
-  warrantyExpiry: string;
-  serialId: string;
-  condition: string;
-  notes: string;
-  repairEstimate: number;
-}
-
-interface RoomStats {
-  assetsCount: number;
-  consumablesCount: number;
-  totalItems: number;
-  spotsCount: number;
-  lowConsumablesCount?: number;
-  damagedAssetsCount?: number;
-  hasCriticalAlert?: boolean;
-  hasWarningAlert?: boolean;
-  totalAssetValue: number;
-  healthScore: number;
-}
-
-interface SpotGroup {
-  spotName: string;
-  assets: AssetItem[];
-  consumables: ConsumableItem[];
-}
-
-interface AddModalConfig {
-  type: 'asset' | 'consumable';
-  roomId: string;
-  subLocation: string;
-}
-
-interface AssetCheck {
-  status: string;
-  note: string;
-}
-
-interface AddItemPayload {
-  propertyId: string;
-  roomId: string;
-  subLocation?: string;
-  name: string;
-  category?: string;
-  currentQty?: number | string;
-  parLevel?: number | string;
-  unit?: string;
-  unitCost?: number | string;
-  supplier?: string;
-  brandModel?: string;
-  purchaseDate?: string;
-  purchaseCost?: number | string;
-  warrantyExpiry?: string;
-  serialId?: string;
-  condition?: string;
-  notes?: string;
-}
-
-const PROPERTIES: Property[] = [
-  {
-    id: 'prop-1',
-    name: '3BHK Luxury Suite - Sector 39, Gurugram',
-    shortName: 'Sector 39 Suite (3BHK)',
-    location: 'Gurugram, Sector 39',
-    status: 'Turnover Pending',
-    nextCheckIn: 'Today, 3:00 PM',
-    lastGuest: 'Rohan Sharma (4 Nights)'
-  },
-  {
-    id: 'prop-2',
-    name: '2BHK Modern Loft - Nikoo Homes, Bengaluru',
-    shortName: 'Nikoo Homes Loft (2BHK)',
-    location: 'Bengaluru, Bhartiya City',
-    status: 'Guest Checked-In',
-    nextCheckIn: '14 Dec, 2:00 PM',
-    lastGuest: 'Ananya Verma (2 Nights)'
-  }
-];
-
-const INITIAL_ROOMS: RoomDef[] = [
-  { id: 'living', name: 'Living & Dining Room', icon: 'sofa', properties: ['prop-1', 'prop-2'] },
-  { id: 'master-bed', name: 'Master Bedroom', icon: 'bed-double', properties: ['prop-1', 'prop-2'] },
-  { id: 'guest-bed-1', name: 'Guest Bedroom 1', icon: 'bed-single', properties: ['prop-1', 'prop-2'] },
-  { id: 'guest-bed-2', name: 'Guest Bedroom 2', icon: 'bed-single', properties: ['prop-1'] },
-  { id: 'kitchen', name: 'Kitchen & Utility', icon: 'utensils', properties: ['prop-1', 'prop-2'] },
-  { id: 'bathrooms', name: 'Bathrooms', icon: 'bath', properties: ['prop-1', 'prop-2'] },
-  { id: 'balcony', name: 'Balcony & Outdoor', icon: 'sun', properties: ['prop-1', 'prop-2'] }
-];
-
-const ROOM_SPOT_SUGGESTIONS: Record<string, string[]> = {
-  living: ['Media & TV Unit', 'Sofa & Lounge Seating', '6-Seater Dining Zone', 'Entryway Console'],
-  'master-bed': ['Sliding Wardrobe', 'King Bed & Nightstands', 'TV Console & Wall', 'Dressing Area'],
-  'guest-bed-1': ['Wall Almirah', 'Queen Bed & Side Tables', 'Work Desk Corner'],
-  'guest-bed-2': ['Wall Almirah', 'Twin Daybed & Window', 'Storage Chest'],
-  kitchen: ['Overhead Cabinets', 'Countertop & Appliances', 'Under-Sink & Pantry', 'Utility & Laundry Corner'],
-  bathrooms: ['Vanity & Mirror Cabinet', 'Shower & Wet Zone', 'Linen Rack'],
-  balcony: ['Pergola Seating', 'Planters & Lighting', 'Utility Railing'],
-  default: ['Main Wardrobe / Cabinet', 'Center Seating / Bed', 'Wall & Shelf Unit']
-};
-
-const INITIAL_CONSUMABLES: ConsumableItem[] = [
-  // Living & Dining Room
-  {
-    id: 'con-1',
-    propertyId: 'prop-1',
-    roomId: 'living',
-    subLocation: '6-Seater Dining Zone',
-    name: 'Guest Welcome Basket (Filter Coffee + Cookies + Water)',
-    category: 'Guest Welcome Kit',
-    currentQty: 1,
-    parLevel: 5,
-    reorderThreshold: 2,
-    unit: 'kits',
-    unitCost: 340,
-    supplier: 'Zepto Instant'
-  },
-  {
-    id: 'con-2',
-    propertyId: 'prop-1',
-    roomId: 'living',
-    subLocation: 'Entryway Console',
-    name: 'Lemongrass Reed Diffuser & Refill Oil (200ml)',
-    category: 'Ambience & Scent',
-    currentQty: 3,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'bottles',
-    unitCost: 420,
-    supplier: 'Amazon Business'
-  },
-  {
-    id: 'con-3',
-    propertyId: 'prop-2',
-    roomId: 'living',
-    subLocation: '6-Seater Dining Zone',
-    name: 'Artisanal Welcome Snack & Kombucha Pack',
-    category: 'Guest Welcome Kit',
-    currentQty: 4,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'kits',
-    unitCost: 390,
-    supplier: 'Blinkit'
-  },
-  // Master Bedroom
-  {
-    id: 'con-4',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'Sliding Wardrobe',
-    name: '300TC Percale King Bed Linen & Duvet Set (Spare)',
-    category: 'Linens & Bedding',
-    currentQty: 2,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'sets',
-    unitCost: 1850,
-    supplier: 'LinenHouse Hospitality'
-  },
-  {
-    id: 'con-19',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'Sliding Wardrobe',
-    name: 'Cedarwood Anti-Moisture Wardrobe Sachets',
-    category: 'Ambience & Scent',
-    currentQty: 2,
-    parLevel: 6,
-    reorderThreshold: 2,
-    unit: 'packs',
-    unitCost: 160,
-    supplier: 'Amazon Business'
-  },
-  {
-    id: 'con-20',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'King Bed & Nightstands',
-    name: 'Lavender Pillow Mist & Sleep Mask Amenity Kit',
-    category: 'Guest Welcome Kit',
-    currentQty: 3,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'kits',
-    unitCost: 210,
-    supplier: 'Forest Essentials'
-  },
-  {
-    id: 'con-5',
-    propertyId: 'prop-2',
-    roomId: 'master-bed',
-    subLocation: 'Sliding Wardrobe',
-    name: '300TC Percale King Bed Linen & Duvet Set',
-    category: 'Linens & Bedding',
-    currentQty: 3,
-    parLevel: 3,
-    reorderThreshold: 1,
-    unit: 'sets',
-    unitCost: 1850,
-    supplier: 'LinenHouse Hospitality'
-  },
-  // Guest Bedroom 1
-  {
-    id: 'con-6',
-    propertyId: 'prop-1',
-    roomId: 'guest-bed-1',
-    subLocation: 'Wall Almirah',
-    name: 'Queen Cotton Bedsheet & Pillowcase Pair',
-    category: 'Linens & Bedding',
-    currentQty: 3,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'sets',
-    unitCost: 1450,
-    supplier: 'LinenHouse Hospitality'
-  },
-  {
-    id: 'con-7',
-    propertyId: 'prop-2',
-    roomId: 'guest-bed-1',
-    subLocation: 'Wall Almirah',
-    name: 'Spare Microfiber Pillow Protectors (Zippered)',
-    category: 'Linens & Bedding',
-    currentQty: 1,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'pcs',
-    unitCost: 280,
-    supplier: 'Amazon Business'
-  },
-  // Guest Bedroom 2 (3BHK only)
-  {
-    id: 'con-8',
-    propertyId: 'prop-1',
-    roomId: 'guest-bed-2',
-    subLocation: 'Wall Almirah',
-    name: 'Twin Bed Linen & Fleece Throw Set',
-    category: 'Linens & Bedding',
-    currentQty: 2,
-    parLevel: 3,
-    reorderThreshold: 1,
-    unit: 'sets',
-    unitCost: 1200,
-    supplier: 'LinenHouse Hospitality'
-  },
-  // Kitchen & Utility
-  {
-    id: 'con-9',
-    propertyId: 'prop-1',
-    roomId: 'kitchen',
-    subLocation: 'Countertop & Appliances',
-    name: 'Nespresso Compatible Coffee Pods (Pack of 10)',
-    category: 'Kitchen & Pantry',
-    currentQty: 0,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'boxes',
-    unitCost: 550,
-    supplier: 'Blue Tokai / Zepto'
-  },
-  {
-    id: 'con-10',
-    propertyId: 'prop-1',
-    roomId: 'kitchen',
-    subLocation: 'Under-Sink & Pantry',
-    name: 'Dishwasher All-in-One Tablets',
-    category: 'Cleaning Supplies',
-    currentQty: 14,
-    parLevel: 20,
-    reorderThreshold: 8,
-    unit: 'tabs',
-    unitCost: 28,
-    supplier: 'Blinkit'
-  },
-  {
-    id: 'con-11',
-    propertyId: 'prop-2',
-    roomId: 'kitchen',
-    subLocation: 'Countertop & Appliances',
-    name: 'South Indian Drip Coffee & Organic Tea Assortment',
-    category: 'Kitchen & Pantry',
-    currentQty: 2,
-    parLevel: 6,
-    reorderThreshold: 3,
-    unit: 'boxes',
-    unitCost: 240,
-    supplier: 'Zepto'
-  },
-  {
-    id: 'con-12',
-    propertyId: 'prop-2',
-    roomId: 'kitchen',
-    subLocation: 'Utility & Laundry Corner',
-    name: 'Laundry Detergent Liquid Pods',
-    category: 'Cleaning Supplies',
-    currentQty: 0,
-    parLevel: 15,
-    reorderThreshold: 5,
-    unit: 'pods',
-    unitCost: 35,
-    supplier: 'Blinkit'
-  },
-  // Bathrooms
-  {
-    id: 'con-13',
-    propertyId: 'prop-1',
-    roomId: 'bathrooms',
-    subLocation: 'Linen Rack',
-    name: 'Luxury Bath Towels (600 GSM White)',
-    category: 'Bathroom & Toiletries',
-    currentQty: 3,
-    parLevel: 8,
-    reorderThreshold: 4,
-    unit: 'pcs',
-    unitCost: 480,
-    supplier: 'LinenHouse Hospitality'
-  },
-  {
-    id: 'con-14',
-    propertyId: 'prop-1',
-    roomId: 'bathrooms',
-    subLocation: 'Shower & Wet Zone',
-    name: 'Artisanal Body Wash & Shampoo Dispenser Refill (500ml)',
-    category: 'Bathroom & Toiletries',
-    currentQty: 2,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'bottles',
-    unitCost: 390,
-    supplier: 'Forest Essentials'
-  },
-  {
-    id: 'con-15',
-    propertyId: 'prop-1',
-    roomId: 'bathrooms',
-    subLocation: 'Vanity & Mirror Cabinet',
-    name: '3-Ply Bamboo Toilet Tissue Rolls',
-    category: 'Bathroom & Toiletries',
-    currentQty: 9,
-    parLevel: 12,
-    reorderThreshold: 5,
-    unit: 'rolls',
-    unitCost: 45,
-    supplier: 'Blinkit'
-  },
-  {
-    id: 'con-16',
-    propertyId: 'prop-2',
-    roomId: 'bathrooms',
-    subLocation: 'Linen Rack',
-    name: 'Luxury Bath Towels (600 GSM White)',
-    category: 'Bathroom & Toiletries',
-    currentQty: 6,
-    parLevel: 6,
-    reorderThreshold: 3,
-    unit: 'pcs',
-    unitCost: 480,
-    supplier: 'LinenHouse Hospitality'
-  },
-  // Balcony & Outdoor
-  {
-    id: 'con-17',
-    propertyId: 'prop-1',
-    roomId: 'balcony',
-    subLocation: 'Pergola Seating',
-    name: 'Citronella Outdoor Mosquito Repellent Candles',
-    category: 'Outdoor & Utility',
-    currentQty: 1,
-    parLevel: 4,
-    reorderThreshold: 2,
-    unit: 'jars',
-    unitCost: 220,
-    supplier: 'Blinkit'
-  },
-  {
-    id: 'con-18',
-    propertyId: 'prop-2',
-    roomId: 'balcony',
-    subLocation: 'Planters & Lighting',
-    name: 'Microfiber Glass & Railing Cleaning Cloths',
-    category: 'Cleaning Supplies',
-    currentQty: 5,
-    parLevel: 6,
-    reorderThreshold: 2,
-    unit: 'pcs',
-    unitCost: 85,
-    supplier: 'Amazon Business'
-  }
-];
-
-const INITIAL_ASSETS: AssetItem[] = [
-  // Living & Dining Room
-  {
-    id: 'ast-1',
-    propertyId: 'prop-1',
-    roomId: 'living',
-    subLocation: 'Media & TV Unit',
-    name: 'Sony Bravia 55" 4K Smart Google TV',
-    brandModel: 'Sony KD-55X74L',
-    purchaseDate: '2024-08-15',
-    purchaseCost: 54900,
-    warrantyExpiry: '2027-08-15',
-    serialId: 'SNY-BRV-8841',
-    condition: 'Excellent',
-    notes: 'Wall-mounted, Netflix & Prime logged into Guest Profile.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-2',
-    propertyId: 'prop-1',
-    roomId: 'living',
-    subLocation: '6-Seater Dining Zone',
-    name: '6-Seater Solid Teak Dining Table & Bouclé Chairs',
-    brandModel: 'Urban Ladder Malmö',
-    purchaseDate: '2024-05-10',
-    purchaseCost: 48500,
-    warrantyExpiry: '2027-05-10',
-    serialId: 'UL-DIN-3012',
-    condition: 'Good',
-    notes: 'Tempered glass top protector placed.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-16',
-    propertyId: 'prop-1',
-    roomId: 'living',
-    subLocation: 'Sofa & Lounge Seating',
-    name: 'L-Shaped Linen Sectional Sofa & Velvet Cushions',
-    brandModel: 'Pepperfry Casa',
-    purchaseDate: '2024-05-12',
-    purchaseCost: 62000,
-    warrantyExpiry: '2027-05-12',
-    serialId: 'PPF-SOF-9912',
-    condition: 'Excellent',
-    notes: 'Fabric Scotchgard protected.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-3',
-    propertyId: 'prop-2',
-    roomId: 'living',
-    subLocation: 'Media & TV Unit',
-    name: 'LG 43" 4K UHD Smart WebOS TV',
-    brandModel: 'LG 43UR7500PSC',
-    purchaseDate: '2024-09-12',
-    purchaseCost: 32900,
-    warrantyExpiry: '2027-09-12',
-    serialId: 'LG-TV-5521',
-    condition: 'Excellent',
-    notes: 'Magic Remote with protective silicone sleeve.',
-    repairEstimate: 0
-  },
-  // Master Bedroom
-  {
-    id: 'ast-4',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'King Bed & Nightstands',
-    name: 'King Orthopedic Memory Foam Mattress + Upholstered Bed',
-    brandModel: 'Wakefit Plus 8-inch',
-    purchaseDate: '2024-05-01',
-    purchaseCost: 29500,
-    warrantyExpiry: '2031-05-01',
-    serialId: 'WKF-KNG-1102',
-    condition: 'Excellent',
-    notes: 'Waterproof zippered mattress encasement installed.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-17',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'Sliding Wardrobe',
-    name: 'Godrej Electronic Digital Safe Locker (15L)',
-    brandModel: 'Godrej NX Pro Biometric',
-    purchaseDate: '2024-06-10',
-    purchaseCost: 8900,
-    warrantyExpiry: '2027-06-10',
-    serialId: 'GDJ-SAF-4410',
-    condition: 'Excellent',
-    notes: 'Bolted inside left wardrobe compartment; reset instructions laminated.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-18',
-    propertyId: 'prop-1',
-    roomId: 'master-bed',
-    subLocation: 'Sliding Wardrobe',
-    name: 'Philips Steam Iron + Foldable Ironing Board + 16 Wooden Hangers',
-    brandModel: 'Philips GC1905',
-    purchaseDate: '2024-07-18',
-    purchaseCost: 3400,
-    warrantyExpiry: '2026-07-18',
-    serialId: 'PHL-IRN-1092',
-    condition: 'Good',
-    notes: 'Stored in tall utility section of Sliding Wardrobe.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-5',
-    propertyId: 'prop-2',
-    roomId: 'master-bed',
-    subLocation: 'King Bed & Nightstands',
-    name: 'Daikin 1.5 Ton 5-Star Inverter Split AC',
-    brandModel: 'Daikin MTKM50U',
-    purchaseDate: '2024-03-30',
-    purchaseCost: 45500,
-    warrantyExpiry: '2029-03-30',
-    serialId: 'DKN-AC-8812',
-    condition: 'Good',
-    notes: 'Indoor coil & filter jet-washed in Nov 2026.',
-    repairEstimate: 0
-  },
-  // Guest Bedroom 1
-  {
-    id: 'ast-6',
-    propertyId: 'prop-1',
-    roomId: 'guest-bed-1',
-    subLocation: 'Work Desk Corner',
-    name: 'Ergonomic Work Desk + Mesh Office Chair + Deco Wi-Fi Node',
-    brandModel: 'Urban Ladder Apollo',
-    purchaseDate: '2024-04-18',
-    purchaseCost: 18500,
-    warrantyExpiry: '2027-04-18',
-    serialId: 'UL-DSK-7731',
-    condition: 'Good',
-    notes: 'Includes TP-Link Deco mesh node & warm task lamp.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-19',
-    propertyId: 'prop-1',
-    roomId: 'guest-bed-1',
-    subLocation: 'Wall Almirah',
-    name: 'Foldable Luggage Rack + 12 Anti-Slip Velvet Hangers',
-    brandModel: 'IKEA Mulig',
-    purchaseDate: '2024-06-05',
-    purchaseCost: 2600,
-    warrantyExpiry: 'N/A',
-    serialId: 'IKA-LUG-2231',
-    condition: 'Good',
-    notes: 'Stored neatly inside Wall Almirah.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-7',
-    propertyId: 'prop-2',
-    roomId: 'guest-bed-1',
-    subLocation: 'Queen Bed & Side Tables',
-    name: 'Queen Sheesham Bed + Spring Mattress',
-    brandModel: 'Pepperfry Amberville',
-    purchaseDate: '2024-06-22',
-    purchaseCost: 24500,
-    warrantyExpiry: '2027-06-22',
-    serialId: 'PPF-QN-4019',
-    condition: 'Good',
-    notes: 'Clean and verified.',
-    repairEstimate: 0
-  },
-  // Guest Bedroom 2 (3BHK only)
-  {
-    id: 'ast-8',
-    propertyId: 'prop-1',
-    roomId: 'guest-bed-2',
-    subLocation: 'Twin Daybed & Window',
-    name: 'Twin Daybed with Trundle + Blackout Curtains',
-    brandModel: 'IKEA Hemnes',
-    purchaseDate: '2024-07-04',
-    purchaseCost: 22900,
-    warrantyExpiry: '2026-07-04',
-    serialId: 'IKA-HMN-6610',
-    condition: 'Good',
-    notes: 'Ideal for kids or solo guests.',
-    repairEstimate: 0
-  },
-  // Kitchen & Utility
-  {
-    id: 'ast-9',
-    propertyId: 'prop-1',
-    roomId: 'kitchen',
-    subLocation: 'Utility & Laundry Corner',
-    name: 'Bosch 7kg Front Load Washing Machine',
-    brandModel: 'Bosch WAJ2416SIN',
-    purchaseDate: '2024-02-10',
-    purchaseCost: 31500,
-    warrantyExpiry: '2028-02-10',
-    serialId: 'BSH-WM-9021',
-    condition: 'Excellent',
-    notes: 'Drum descaled monthly.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-10',
-    propertyId: 'prop-1',
-    roomId: 'kitchen',
-    subLocation: 'Overhead Cabinets',
-    name: '24-Piece Ceramic Dinnerware & Wine Glass Set',
-    brandModel: 'Clay Craft Studio',
-    purchaseDate: '2024-06-15',
-    purchaseCost: 4200,
-    warrantyExpiry: 'N/A',
-    serialId: 'CLC-CUT-0912',
-    condition: 'Damaged',
-    notes: '2 dessert spoons and 1 stemless wine glass chipped/missing after checkout.',
-    repairEstimate: 850
-  },
-  {
-    id: 'ast-11',
-    propertyId: 'prop-2',
-    roomId: 'kitchen',
-    subLocation: 'Countertop & Appliances',
-    name: 'DeLonghi Dedica Espresso Machine',
-    brandModel: 'DeLonghi EC685.M',
-    purchaseDate: '2024-10-05',
-    purchaseCost: 21500,
-    warrantyExpiry: '2026-10-05',
-    serialId: 'DLG-ESP-2094',
-    condition: 'Good',
-    notes: 'Tamper and milk frothing pitcher kept in drawer.',
-    repairEstimate: 0
-  },
-  // Bathrooms
-  {
-    id: 'ast-12',
-    propertyId: 'prop-1',
-    roomId: 'bathrooms',
-    subLocation: 'Shower & Wet Zone',
-    name: 'AO Smith 25L 5-Star Storage Water Heater (Master Bath)',
-    brandModel: 'AO Smith HSE-VAS-X-025',
-    purchaseDate: '2024-03-14',
-    purchaseCost: 11800,
-    warrantyExpiry: '2029-03-14',
-    serialId: 'AOS-GYS-2201',
-    condition: 'Excellent',
-    notes: 'Temperature preset to 55°C.',
-    repairEstimate: 0
-  },
-  {
-    id: 'ast-13',
-    propertyId: 'prop-2',
-    roomId: 'bathrooms',
-    subLocation: 'Vanity & Mirror Cabinet',
-    name: 'Philips 1800W Ionic Hair Dryer (Wall-Mounted)',
-    brandModel: 'Philips HP8232/00',
-    purchaseDate: '2024-08-20',
-    purchaseCost: 2490,
-    warrantyExpiry: '2026-08-20',
-    serialId: 'PHL-HDR-7712',
-    condition: 'Good',
-    notes: 'Stored in vanity drawer.',
-    repairEstimate: 0
-  },
-  // Balcony & Outdoor
-  {
-    id: 'ast-14',
-    propertyId: 'prop-1',
-    roomId: 'balcony',
-    subLocation: 'Utility Railing',
-    name: 'Luminous Pure Sine Wave Inverter + 150Ah Battery',
-    brandModel: 'Luminous Zelio+ 1100',
-    purchaseDate: '2023-11-20',
-    purchaseCost: 18500,
-    warrantyExpiry: '2026-11-20',
-    serialId: 'LUM-ZEL-3310',
-    condition: 'Needs Repair',
-    notes: 'Beeping low-distilled-water/overload alarm during power cut yesterday.',
-    repairEstimate: 1200
-  },
-  {
-    id: 'ast-15',
-    propertyId: 'prop-2',
-    roomId: 'balcony',
-    subLocation: 'Pergola Seating',
-    name: '2-Seater All-Weather Rattan Bistro Set',
-    brandModel: 'HomeTown Patio',
-    purchaseDate: '2024-05-19',
-    purchaseCost: 9800,
-    warrantyExpiry: '2026-05-19',
-    serialId: 'HT-PAT-1190',
-    condition: 'Good',
-    notes: 'Outdoor cushions stored indoors when raining.',
-    repairEstimate: 0
-  }
-];
-
-const CONSUMABLE_CATEGORIES = [
-  'Bathroom & Toiletries',
-  'Kitchen & Pantry',
-  'Linens & Bedding',
-  'Cleaning Supplies',
-  'Guest Welcome Kit',
-  'Ambience & Scent',
-  'Outdoor & Utility'
-];
+import { CONSUMABLE_CATEGORIES, ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
+import type {
+  AddItemPayload,
+  AddModalConfig,
+  AssetCheck,
+  AssetItem,
+  ConsumableItem,
+  InventoryData,
+  Property,
+  RoomDef,
+  RoomStats,
+  SpotGroup
+} from '@/lib/types';
 
 // ============================================================================
 // HELPER FUNCTIONS
@@ -821,12 +95,23 @@ const RoomIcon = ({ type, className = 'w-4 h-4' }: { type: string; className?: s
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 
-export default function App() {
+export default function App({ initialData }: { initialData?: InventoryData }) {
+  // Core Inventory State (loaded from MongoDB)
+  const [properties, setProperties] = useState<Property[]>(initialData?.properties ?? []);
+  const [rooms, setRooms] = useState<RoomDef[]>(initialData?.rooms ?? []);
+  const [consumables, setConsumables] = useState<ConsumableItem[]>(initialData?.consumables ?? []);
+  const [assets, setAssets] = useState<AssetItem[]>(initialData?.assets ?? []);
+  const [isLoadingData, setIsLoadingData] = useState(!initialData);
+
   // Global Property & Navigation State
-  const [selectedPropertyId, setSelectedPropertyId] = useState('prop-1'); // 'all' | 'prop-1' | 'prop-2'
+  const [selectedPropertyId, setSelectedPropertyId] = useState(
+    initialData?.properties[0]?.id ?? 'prop-1'
+  ); // 'all' | propertyId
   // activeView: 'overview' | 'reorder' | 'turnover' | 'room'
   const [activeView, setActiveView] = useState('room');
-  const [activeRoomId, setActiveRoomId] = useState('master-bed');
+  const [activeRoomId, setActiveRoomId] = useState(
+    initialData?.rooms.find((r) => r.id === 'master-bed')?.id ?? initialData?.rooms[0]?.id ?? 'master-bed'
+  );
   // activeSubSection: 'all' | 'assets' | 'consumables'
   const [activeSubSection, setActiveSubSection] = useState('all');
   // Spot / Furniture Sub-location Filtering & Grouping State
@@ -841,11 +126,6 @@ export default function App() {
   // Search State
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Core Inventory State
-  const [rooms, setRooms] = useState(INITIAL_ROOMS);
-  const [consumables, setConsumables] = useState(INITIAL_CONSUMABLES);
-  const [assets, setAssets] = useState(INITIAL_ASSETS);
-
   // Modals & Drawers
   const [selectedAsset, setSelectedAsset] = useState<AssetItem | null>(null);
   const [addModalConfig, setAddModalConfig] = useState<AddModalConfig | null>(null); // { type: 'asset' | 'consumable', roomId, subLocation }
@@ -854,11 +134,42 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Turnover Inspection State
-  const [turnoverPropertyId, setTurnoverPropertyId] = useState('prop-1');
+  const [turnoverPropertyId, setTurnoverPropertyId] = useState(
+    initialData?.properties[0]?.id ?? 'prop-1'
+  );
   const [turnoverStep, setTurnoverStep] = useState(0);
   const [inspectionAssetChecks, setInspectionAssetChecks] = useState<Record<string, AssetCheck>>({});
   const [inspectionConsumableUsage, setInspectionConsumableUsage] = useState<Record<string, number>>({});
   const [turnoverCompleted, setTurnoverCompleted] = useState(false);
+
+  // Fallback fetch if rendered client-only without SSR initialData
+  useEffect(() => {
+    if (initialData) return;
+    let active = true;
+    fetch('/api/inventory')
+      .then((res) => {
+        if (!res.ok) throw new Error('Failed to load inventory');
+        return res.json();
+      })
+      .then((data: InventoryData) => {
+        if (!active) return;
+        setProperties(data.properties);
+        setRooms(data.rooms);
+        setConsumables(data.consumables);
+        setAssets(data.assets);
+        if (data.properties[0]) {
+          setSelectedPropertyId(data.properties[0].id);
+          setTurnoverPropertyId(data.properties[0].id);
+        }
+        setIsLoadingData(false);
+      })
+      .catch(() => {
+        if (active) setIsLoadingData(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialData]);
 
   // Reset spot filter whenever room changes
   useEffect(() => {
@@ -1008,92 +319,140 @@ export default function App() {
     }
   };
 
-  // Consumable & Asset Mutations
-  const handleAdjustConsumable = (id: string, delta: number) => {
+  // Consumable & Asset Mutations (persisted to MongoDB)
+  const handleAdjustConsumable = async (id: string, delta: number) => {
+    const previous = consumables;
     setConsumables((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, currentQty: Math.max(0, item.currentQty + delta) } : item
       )
     );
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ delta })
+      });
+      if (!res.ok) throw new Error('Update failed');
+      const updated: ConsumableItem = await res.json();
+      setConsumables((prev) => prev.map((item) => (item.id === id ? updated : item)));
+    } catch {
+      setConsumables(previous);
+      triggerToast('Failed to save stock update to database');
+    }
   };
 
-  const handleRestockToPar = (id: string) => {
+  const handleRestockToPar = async (id: string) => {
     const target = consumables.find((c) => c.id === id);
     if (!target) return;
+    const previous = consumables;
     setConsumables((prev) =>
       prev.map((item) => (item.id === id ? { ...item, currentQty: item.parLevel } : item))
     );
-    triggerToast(`Restocked "${target.name}" to Par (${target.parLevel} ${target.unit})`);
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restockToPar: true })
+      });
+      if (!res.ok) throw new Error('Restock failed');
+      const updated: ConsumableItem = await res.json();
+      setConsumables((prev) => prev.map((item) => (item.id === id ? updated : item)));
+      triggerToast(`Restocked "${target.name}" to Par (${target.parLevel} ${target.unit})`);
+    } catch {
+      setConsumables(previous);
+      triggerToast('Failed to restock item in database');
+    }
   };
 
-  const handleUpdateAsset = (updatedAsset: AssetItem) => {
+  const handleUpdateAsset = async (updatedAsset: AssetItem) => {
+    const previous = assets;
     setAssets((prev) => prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a)));
     setSelectedAsset(null);
-    triggerToast(
-      `Updated "${updatedAsset.name}" (${updatedAsset.condition} • ${updatedAsset.subLocation})`
-    );
-  };
-
-  const handleAddNewItem = (type: 'consumable' | 'asset', payload: AddItemPayload) => {
-    const cleanSubLocation = (payload.subLocation || '').trim() || 'General Room Area';
-    if (type === 'consumable') {
-      const newCon: ConsumableItem = {
-        id: `con-${Date.now()}`,
-        propertyId: payload.propertyId,
-        roomId: payload.roomId,
-        subLocation: cleanSubLocation,
-        name: payload.name,
-        category: payload.category || CONSUMABLE_CATEGORIES[0],
-        currentQty: Number(payload.currentQty),
-        parLevel: Number(payload.parLevel),
-        reorderThreshold: Math.max(1, Math.floor(Number(payload.parLevel) * 0.4)),
-        unit: payload.unit || 'pcs',
-        unitCost: Number(payload.unitCost),
-        supplier: payload.supplier || 'Blinkit / Local Vendor'
-      };
-      setConsumables((prev) => [newCon, ...prev]);
-      triggerToast(`Added "${newCon.name}" to ${cleanSubLocation}`);
-    } else {
-      const newAst: AssetItem = {
-        id: `ast-${Date.now()}`,
-        propertyId: payload.propertyId,
-        roomId: payload.roomId,
-        subLocation: cleanSubLocation,
-        name: payload.name,
-        brandModel: payload.brandModel || 'Standard Model',
-        purchaseDate: payload.purchaseDate || '2026-12-10',
-        purchaseCost: Number(payload.purchaseCost),
-        warrantyExpiry: payload.warrantyExpiry || 'N/A',
-        serialId: payload.serialId || `TAG-${Math.floor(1000 + Math.random() * 9000)}`,
-        condition: payload.condition || 'Excellent',
-        notes: payload.notes || 'Added to room asset register.',
-        repairEstimate: 0
-      };
-      setAssets((prev) => [newAst, ...prev]);
-      triggerToast(`Registered "${newAst.name}" under ${cleanSubLocation}`);
+    try {
+      const res = await fetch(`/api/assets/${encodeURIComponent(updatedAsset.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          condition: updatedAsset.condition,
+          roomId: updatedAsset.roomId,
+          subLocation: updatedAsset.subLocation,
+          notes: updatedAsset.notes,
+          repairEstimate: updatedAsset.repairEstimate
+        })
+      });
+      if (!res.ok) throw new Error('Asset update failed');
+      const saved: AssetItem = await res.json();
+      setAssets((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+      triggerToast(
+        `Updated "${saved.name}" (${saved.condition} • ${saved.subLocation})`
+      );
+    } catch {
+      setAssets(previous);
+      triggerToast('Failed to save asset changes to database');
     }
-    setAddModalConfig(null);
   };
 
-  const handleAddNewRoom = (roomName: string, iconKey: string, propScope: string) => {
+  const handleAddNewItem = async (type: 'consumable' | 'asset', payload: AddItemPayload) => {
+    const cleanSubLocation = (payload.subLocation || '').trim() || 'General Room Area';
+    try {
+      if (type === 'consumable') {
+        const res = await fetch('/api/consumables', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, subLocation: cleanSubLocation })
+        });
+        if (!res.ok) throw new Error('Failed to create consumable');
+        const newCon: ConsumableItem = await res.json();
+        setConsumables((prev) => [newCon, ...prev]);
+        triggerToast(`Added "${newCon.name}" to ${cleanSubLocation}`);
+      } else {
+        const res = await fetch('/api/assets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, subLocation: cleanSubLocation })
+        });
+        if (!res.ok) throw new Error('Failed to create asset');
+        const newAst: AssetItem = await res.json();
+        setAssets((prev) => [newAst, ...prev]);
+        triggerToast(`Registered "${newAst.name}" under ${cleanSubLocation}`);
+      }
+      setAddModalConfig(null);
+    } catch {
+      triggerToast('Failed to save new item to database');
+    }
+  };
+
+  const handleAddNewRoom = async (roomName: string, iconKey: string, propScope: string) => {
     const slug = `${roomName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-3)}`;
-    const newRoom = {
-      id: slug,
-      name: roomName.trim(),
-      icon: iconKey,
-      properties: propScope === 'all' ? ['prop-1', 'prop-2'] : [propScope]
-    };
-    setRooms((prev) => [...prev, newRoom]);
-    setShowAddRoomModal(false);
-    handleSelectRoomSubsection(slug, 'all');
-    triggerToast(`Created new room "${newRoom.name}"`);
+    const roomProperties = propScope === 'all' ? properties.map((p) => p.id) : [propScope];
+    try {
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: slug,
+          name: roomName.trim(),
+          icon: iconKey,
+          properties: roomProperties
+        })
+      });
+      if (!res.ok) throw new Error('Failed to create room');
+      const newRoom: RoomDef = await res.json();
+      setRooms((prev) => [...prev, newRoom]);
+      setShowAddRoomModal(false);
+      handleSelectRoomSubsection(newRoom.id, 'all');
+      triggerToast(`Created new room "${newRoom.name}"`);
+    } catch {
+      triggerToast('Failed to save new room to database');
+    }
   };
 
   const handleCopyReorderList = () => {
     const propName =
       selectedPropertyId === 'all'
         ? 'All Airbnb Properties'
-        : PROPERTIES.find((p) => p.id === selectedPropertyId)?.name;
+        : properties.find((p) => p.id === selectedPropertyId)?.name;
 
     const lines = [
       `🛒 *AIRBNB RESTOCK ORDER* — ${propName}`,
@@ -1115,7 +474,7 @@ export default function App() {
 
   // Start Turnover Mode
   const startTurnoverMode = (propId: string) => {
-    const targetProp = propId && propId !== 'all' ? propId : 'prop-1';
+    const targetProp = propId && propId !== 'all' ? propId : properties[0]?.id || 'prop-1';
     setTurnoverPropertyId(targetProp);
     setTurnoverStep(0);
     setInspectionAssetChecks({});
@@ -1125,40 +484,31 @@ export default function App() {
     setMobileNavOpen(false);
   };
 
-  const handleCompleteTurnover = () => {
-    setConsumables((prev) =>
-      prev.map((item) => {
-        if (item.propertyId !== turnoverPropertyId) return item;
-        const used = inspectionConsumableUsage[item.id] || 0;
-        if (used <= 0) return item;
-        return { ...item, currentQty: Math.max(0, item.currentQty - used) };
-      })
-    );
-
-    setAssets((prev) =>
-      prev.map((asset) => {
-        if (asset.propertyId !== turnoverPropertyId) return asset;
-        const check = inspectionAssetChecks[asset.id];
-        if (check && check.status === 'Flagged') {
-          return {
-            ...asset,
-            condition: 'Needs Repair',
-            notes: check.note
-              ? `[Checkout Flag • ${asset.subLocation}] ${check.note}`
-              : `[Checkout Flag • ${asset.subLocation}] Flagged during guest turnover inspection.`
-          };
-        }
-        return asset;
-      })
-    );
-
-    setTurnoverCompleted(true);
-    triggerToast('Turnover inspection synced! Inventory & alerts updated.');
+  const handleCompleteTurnover = async () => {
+    try {
+      const res = await fetch('/api/turnover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          propertyId: turnoverPropertyId,
+          assetChecks: inspectionAssetChecks,
+          consumableUsage: inspectionConsumableUsage
+        })
+      });
+      if (!res.ok) throw new Error('Turnover sync failed');
+      const data: { consumables: ConsumableItem[]; assets: AssetItem[] } = await res.json();
+      setConsumables(data.consumables);
+      setAssets(data.assets);
+      setTurnoverCompleted(true);
+      triggerToast('Turnover inspection synced to MongoDB! Inventory & alerts updated.');
+    } catch {
+      triggerToast('Failed to sync turnover inspection to database');
+    }
   };
 
   const getRoomName = (roomId: string) => rooms.find((r) => r.id === roomId)?.name || 'Room';
   const getPropertyBadgeName = (propId: string) =>
-    PROPERTIES.find((p) => p.id === propId)?.shortName || 'Property';
+    properties.find((p) => p.id === propId)?.shortName || 'Property';
 
   // Active Room Data (when activeView === 'room')
   const currentRoomObj = rooms.find((r) => r.id === activeRoomId) || visibleRooms[0];
@@ -1496,9 +846,12 @@ export default function App() {
             onChange={(e) => handlePropertySwitch(e.target.value)}
             className="w-full appearance-none bg-white border border-slate-200 hover:border-slate-300 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#FF385C]/25 focus:border-[#FF385C] shadow-2xs cursor-pointer truncate"
           >
-            <option value="prop-1">3BHK Luxury Suite - Sector 39</option>
-            <option value="prop-2">2BHK Modern Loft - Nikoo Homes</option>
-            <option value="all">All Properties (2 Units)</option>
+            {properties.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.shortName}
+              </option>
+            ))}
+            <option value="all">All Properties ({properties.length} Units)</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
@@ -1784,7 +1137,7 @@ export default function App() {
               <span className="hidden sm:inline text-slate-400">
                 {selectedPropertyId === 'all'
                   ? 'All Properties'
-                  : PROPERTIES.find((p) => p.id === selectedPropertyId)?.shortName}
+                  : properties.find((p) => p.id === selectedPropertyId)?.shortName}
               </span>
               <ChevronRight className="w-3.5 h-3.5 hidden sm:inline text-slate-300 shrink-0" />
               {activeView === 'overview' && (
@@ -1796,7 +1149,12 @@ export default function App() {
               {activeView === 'turnover' && (
                 <span className="font-bold text-slate-900">Turnover Inspection</span>
               )}
-              {activeView === 'room' && currentRoomObj && (
+              {isLoadingData && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Loading inventory from MongoDB...
+            </div>
+          )}
+          {!isLoadingData && activeView === 'room' && currentRoomObj && (
                 <span className="flex items-center gap-1.5 truncate">
                   <span className="font-bold text-slate-900 truncate">{currentRoomObj.name}</span>
                   {selectedSpotFilter !== 'ALL' && (
@@ -1866,7 +1224,12 @@ export default function App() {
           {/* =================================================================
               VIEW A: ROOM & SPOT/FURNITURE WORKSPACE
           ================================================================= */}
-          {activeView === 'room' && currentRoomObj && (
+          {isLoadingData && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Loading inventory from MongoDB...
+            </div>
+          )}
+          {!isLoadingData && activeView === 'room' && currentRoomObj && (
             <div className="space-y-6">
               {/* Room Header Card */}
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs">
@@ -1880,7 +1243,7 @@ export default function App() {
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
                           {selectedPropertyId === 'all'
                             ? 'All Properties'
-                            : PROPERTIES.find((p) => p.id === selectedPropertyId)?.shortName}
+                            : properties.find((p) => p.id === selectedPropertyId)?.shortName}
                         </span>
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${currentRoomStats.healthScore === 100
@@ -2246,10 +1609,15 @@ export default function App() {
                       <RefreshCw className="w-3 h-3" />
                       {selectedPropertyId === 'all'
                         ? '1 Turnover Pending Today'
-                        : PROPERTIES.find((p) => p.id === selectedPropertyId)?.status}
+                        : properties.find((p) => p.id === selectedPropertyId)?.status}
                     </span>
                     <span className="text-xs text-slate-500">
-                      Next Check-in: <strong className="text-slate-700">Today, 3:00 PM</strong>
+                      Next Check-in:{' '}
+                      <strong className="text-slate-700">
+                        {selectedPropertyId === 'all'
+                          ? properties[0]?.nextCheckIn || 'Today, 3:00 PM'
+                          : properties.find((p) => p.id === selectedPropertyId)?.nextCheckIn}
+                      </strong>
                     </span>
                   </div>
                   <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -2694,7 +2062,7 @@ export default function App() {
           ================================================================= */}
           {activeView === 'turnover' && (
             <TurnoverInspectionView
-              properties={PROPERTIES}
+              properties={properties}
               rooms={rooms.filter((r) => r.properties.includes(turnoverPropertyId))}
               propertyId={turnoverPropertyId}
               setPropertyId={(id: string) => {
@@ -2732,9 +2100,9 @@ export default function App() {
 
       {addModalConfig && (
         <AddItemModal
-          properties={PROPERTIES}
+          properties={properties}
           rooms={rooms}
-          defaultPropertyId={selectedPropertyId === 'all' ? 'prop-1' : selectedPropertyId}
+          defaultPropertyId={selectedPropertyId === 'all' ? (properties[0]?.id || 'prop-1') : selectedPropertyId}
           defaultType={addModalConfig.type}
           defaultRoomId={addModalConfig.roomId}
           defaultSubLocation={addModalConfig.subLocation}
@@ -2745,7 +2113,7 @@ export default function App() {
 
       {showAddRoomModal && (
         <AddRoomModal
-          properties={PROPERTIES}
+          properties={properties}
           defaultPropertyId={selectedPropertyId}
           onClose={() => setShowAddRoomModal(false)}
           onAdd={handleAddNewRoom}
