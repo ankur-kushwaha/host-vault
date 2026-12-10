@@ -1,0 +1,9 @@
+node_modules
+.next
+.git
+.env*
+.nvmrc
+*.log
+npm-debug.log*
+yarn-debug.log*
+coverage

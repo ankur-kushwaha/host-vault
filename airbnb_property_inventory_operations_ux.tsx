@@ -581,8 +581,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
         : properties.find((p) => p.id === selectedPropertyId)?.name;
 
     const lines = [
-      `🛒 *AIRBNB RESTOCK ORDER* — ${propName}`,
-      `Date: 10 Dec 2026`,
+      `🛒 *QUICK COMMERCE RESTOCK ORDER* — ${propName}`,
+      `Date: ${new Date().toLocaleDateString('en-IN')}`,
       `----------------------------------------`,
       ...reorderItems.map((item, idx) => {
         const roomName = rooms.find((r) => r.id === item.roomId)?.name || 'Room';
@@ -1181,7 +1181,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       ===================================================================== */}
       <div className="flex-1 md:pl-72 flex flex-col min-h-screen">
         {/* TOP CONTEXTUAL BAR */}
-        <header className={`sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 ${activeView === 'room' ? 'min-h-[76px] py-3' : 'h-16'} flex items-center justify-between gap-3`}>
+        <header className={`sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 ${activeView === 'room' || activeView === 'reorder' ? 'min-h-[76px] py-3' : 'h-16'} flex items-center justify-between gap-3`}>
           {/* Left: Mobile Drawer Trigger + Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1203,7 +1203,18 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 </p>
               </div>
             )}
-            <div className={`items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 truncate ${activeView === 'room' ? 'hidden' : 'flex'}`}>
+            {activeView === 'reorder' && (
+              <div className="min-w-0">
+                <h1 className="truncate text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Consumables Reorder List</h1>
+                <p className="truncate text-xs sm:text-sm text-slate-500">
+                  {selectedPropertyId === 'all' ? 'All Properties' : properties.find((p) => p.id === selectedPropertyId)?.name}
+                  {selectedPropertyId !== 'all' && properties.find((p) => p.id === selectedPropertyId)?.location
+                    ? ` · ${properties.find((p) => p.id === selectedPropertyId)?.location}`
+                    : ''}
+                </p>
+              </div>
+            )}
+            <div className={`items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 truncate ${activeView === 'room' || activeView === 'reorder' ? 'hidden' : 'flex'}`}>
               <span className="hidden sm:inline text-slate-400">
                 {selectedPropertyId === 'all'
                   ? 'All Properties'
@@ -1225,35 +1236,16 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
               {activeView === 'audit' && (
                 <span className="font-bold text-slate-900">Audit History</span>
               )}
-              {isLoadingData && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-              Loading inventory from MongoDB...
-            </div>
-          )}
-          {!isLoadingData && activeView === 'room' && currentRoomObj && (
-                <span className="flex items-center gap-1.5 truncate">
-                  <span className="font-bold text-slate-900 truncate">{currentRoomObj.name}</span>
-                  {selectedSpotFilter !== 'ALL' && (
-                    <>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-indigo-50 text-indigo-700">
-                        <MapPin className="w-3 h-3" />
-                        {selectedSpotFilter}
-                      </span>
-                    </>
-                  )}
-                </span>
-              )}
             </div>
           </div>
 
           {/* Right: Search + Quick Add */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {activeView === 'room' && <button type="button" onClick={() => { setAuditInitialQuery(''); setActiveView('audit'); }}
+            {(activeView === 'room' || activeView === 'reorder') && <button type="button" onClick={() => { setAuditInitialQuery(''); setActiveView('audit'); }}
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <HistoryIcon className="h-4 w-4 text-indigo-600" /> History
             </button>}
-            <div className={`relative w-52 lg:w-64 ${activeView === 'room' ? 'hidden' : 'hidden sm:block'}`}>
+            <div className={`relative w-52 lg:w-64 ${activeView === 'room' || activeView === 'reorder' ? 'hidden' : 'hidden sm:block'}`}>
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1893,31 +1885,29 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
               VIEW C: SMART REORDER LIST (DEDICATED GLOBAL VIEW)
           ================================================================= */}
           {activeView === 'reorder' && (
-            <div className="max-w-4xl mx-auto space-y-5">
+            <div className="w-full space-y-5">
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
                 <div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-                    Smart Reorder List
-                  </h1>
+                  <h2 className="text-lg font-semibold text-slate-900">Auto-Generated Restock Order</h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Auto-calculated quantities with exact room & wardrobe/cabinet placement tags.
+                    Items currently below par level across rooms and wardrobes.
                   </p>
                 </div>
 
                 {reorderItems.length > 0 && (
                   <button
                     onClick={handleCopyReorderList}
-                    className="px-4 py-2.5 rounded-xl bg-[#FF385C] hover:bg-[#E02849] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0"
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0"
                   >
                     {copiedReorderList ? (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Copied for WhatsApp / Blinkit!</span>
+                        <span>Copied for Quick Commerce</span>
                       </>
                     ) : (
                       <>
                         <Copy className="w-4 h-4" />
-                        <span>Copy WhatsApp / Blinkit List</span>
+                        <span>Copy List for Quick Commerce</span>
                       </>
                     )}
                   </button>
@@ -1938,64 +1928,28 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                     {reorderItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                        className="px-4 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70"
                       >
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2 mb-1">
-                            <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.currentQty === 0
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : 'bg-amber-50 text-amber-800'
-                                }`}
-                            >
-                              {item.currentQty === 0 ? 'OUT OF STOCK' : 'LOW STOCK'}
-                            </span>
-                            <button
-                              onClick={() =>
-                                handleSelectRoomSubsection(
-                                  item.roomId,
-                                  'consumables',
-                                  item.subLocation || 'ALL'
-                                )
-                              }
-                              className="text-xs font-semibold text-[#FF385C] hover:underline cursor-pointer"
-                            >
-                              {getRoomName(item.roomId)}
-                            </button>
-                            {item.subLocation && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700">
-                                <MapPin className="w-2.5 h-2.5" />
-                                {item.subLocation}
-                              </span>
-                            )}
-                            {selectedPropertyId === 'all' && (
-                              <span className="text-xs text-slate-400">
-                                • {getPropertyBadgeName(item.propertyId)}
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                            {item.name}
-                          </h3>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            In Stock: <strong>{item.currentQty}</strong> / Par Target:{' '}
-                            <strong>{item.parLevel}</strong> {item.unit} • Vendor: {item.supplier}
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-slate-900 text-base">{item.name}</h3>
+                          <p className="mt-1 text-sm text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
+                              className="hover:text-indigo-700 hover:underline cursor-pointer">{getRoomName(item.roomId)}</button>
+                            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                            <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
+                              className="font-medium text-indigo-600 hover:underline cursor-pointer">{item.subLocation || 'General Room Area'}</button>
+                            {selectedPropertyId === 'all' && <span>· {getPropertyBadgeName(item.propertyId)}</span>}
+                            <span>· Have {item.currentQty}, Par {item.parLevel} {item.unit}</span>
                           </p>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-4 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                          <div className="text-left sm:text-right">
-                            <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold">
-                              Order {item.qtyNeeded} {item.unit}
-                            </span>
-                            <p className="text-xs font-bold text-slate-700 mt-1">
-                              Est: {formatINR(item.estimatedTotal)}
-                            </p>
-                          </div>
-
+                        <div className="flex flex-wrap items-center gap-3 shrink-0">
+                          <span className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2 text-sm font-semibold text-slate-800 whitespace-nowrap">
+                            Order +{item.qtyNeeded} {item.unit} (~{formatINR(item.estimatedTotal)})
+                          </span>
                           <button
                             onClick={() => handleRestockToPar(item.id)}
-                            className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold cursor-pointer"
+                            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
                           >
                             Mark Restocked
                           </button>
@@ -2004,14 +1958,6 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                     ))}
                   </div>
 
-                  <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Estimated Total Order Cost ({reorderItems.length} items)
-                    </span>
-                    <span className="text-xl font-extrabold text-slate-900">
-                      {formatINR(reorderGrandTotal)}
-                    </span>
-                  </div>
                 </div>
               )}
             </div>
