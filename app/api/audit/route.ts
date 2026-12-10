@@ -10,10 +10,12 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const propertyId = searchParams.get('propertyId');
+    const itemId = searchParams.get('itemId');
     const type = searchParams.get('type');
     const query = searchParams.get('q')?.trim();
     const filter: Record<string, unknown> = {};
     if (propertyId && propertyId !== 'all') filter.propertyId = propertyId;
+    if (itemId) filter.itemId = itemId;
     if (type && type !== 'all' && allowedTypes.includes(type as AuditEventType)) filter.type = type;
     if (query) filter.$or = [
       { itemName: { $regex: query, $options: 'i' } },
@@ -65,6 +67,7 @@ export async function GET(req: Request) {
       }
     }
     const legacyEvents = historical.filter((event) => {
+      if (itemId && event.itemId !== itemId) return false;
       if (type && type !== 'all' && allowedTypes.includes(type as AuditEventType) && event.type !== type) return false;
       if (!query) return true;
       return `${event.itemName} ${event.spot} ${event.summary}`.toLowerCase().includes(query.toLowerCase());

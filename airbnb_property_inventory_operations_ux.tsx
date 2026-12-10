@@ -43,6 +43,7 @@ import { CONSUMABLE_CATEGORIES, ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
 import type {
   AddItemPayload,
   AddModalConfig,
+  AuditEvent,
   AssetCheck,
   AssetItem,
   ConsumableItem,
@@ -137,7 +138,10 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
   const [copiedReorderList, setCopiedReorderList] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [auditInitialQuery, setAuditInitialQuery] = useState('');
+  const [auditDrawerItem, setAuditDrawerItem] = useState<Pick<AssetItem, 'id' | 'name' | 'subLocation'> | Pick<ConsumableItem, 'id' | 'name' | 'subLocation'> | null>(null);
+  const [itemAuditEvents, setItemAuditEvents] = useState<AuditEvent[]>([]);
+  const [itemAuditLoading, setItemAuditLoading] = useState(false);
+  const [itemAuditError, setItemAuditError] = useState('');
 
   // Turnover Inspection State
   const [turnoverPropertyId, setTurnoverPropertyId] = useState(
@@ -177,6 +181,28 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       active = false;
     };
   }, [initialData]);
+
+  useEffect(() => {
+    if (!auditDrawerItem) {
+      setItemAuditEvents([]);
+      setItemAuditError('');
+      return;
+    }
+    const controller = new AbortController();
+    setItemAuditLoading(true);
+    setItemAuditError('');
+    fetch(`/api/audit?itemId=${encodeURIComponent(auditDrawerItem.id)}`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load this item’s audit history');
+        return res.json();
+      })
+      .then((events: AuditEvent[]) => setItemAuditEvents(events))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name !== 'AbortError') setItemAuditError(error.message);
+      })
+      .finally(() => { if (!controller.signal.aborted) setItemAuditLoading(false); });
+    return () => controller.abort();
+  }, [auditDrawerItem?.id]);
 
   // Reset spot filter whenever room changes
   useEffect(() => {
@@ -409,10 +435,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     } catch { triggerToast('Failed to remove consumable'); }
   };
 
-  const showItemHistory = (name: string) => {
-    setAuditInitialQuery(name);
-    setActiveView('audit');
-    setMobileNavOpen(false);
+  const showItemHistory = (item: Pick<AssetItem, 'id' | 'name' | 'subLocation'> | Pick<ConsumableItem, 'id' | 'name' | 'subLocation'>) => {
+    setAuditDrawerItem(item);
   };
 
   const handleUpdateAsset = async (updatedAsset: AssetItem) => {
@@ -754,7 +778,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button type="button" title={`View history for ${asset.name}`} aria-label={`View history for ${asset.name}`}
-              onClick={() => showItemHistory(asset.name)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
+              onClick={() => showItemHistory(asset)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
               <HistoryIcon className="w-4 h-4" />
             </button>
             <button type="button" title={`Remove ${asset.name}`} aria-label={`Remove ${asset.name}`}
@@ -812,7 +836,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
           </div>
           <div className="flex items-center gap-1 shrink-0">
             <button type="button" title={`View history for ${item.name}`} aria-label={`View history for ${item.name}`}
-              onClick={() => showItemHistory(item.name)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
+              onClick={() => showItemHistory(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
               <HistoryIcon className="w-4 h-4" />
             </button>
             <button type="button" title={`Remove ${item.name}`} aria-label={`Remove ${item.name}`}
@@ -1241,7 +1265,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
           {/* Right: Search + Quick Add */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {(activeView === 'room' || activeView === 'reorder') && <button type="button" onClick={() => { setAuditInitialQuery(''); setActiveView('audit'); }}
+            {(activeView === 'room' || activeView === 'reorder') && <button type="button" onClick={() => setActiveView('audit')}
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <HistoryIcon className="h-4 w-4 text-indigo-600" /> History
             </button>}
@@ -1995,6 +2019,69 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       {/* =====================================================================
           MODALS: ASSET INSPECT/MOVE, ADD ITEM, AND ADD CUSTOM ROOM
       ===================================================================== */}
+      {auditDrawerItem && (
+        <div className="fixed inset-0 z-[60] flex justify-end bg-slate-900/50 backdrop-blur-[1px]" onClick={() => setAuditDrawerItem(null)}>
+          <aside role="dialog" aria-modal="true" aria-label={`Audit history for ${auditDrawerItem.name}`}
+            onClick={(e) => e.stopPropagation()}
+            className="relative flex h-full w-full max-w-xl flex-col border-l border-slate-200 bg-white shadow-2xl">
+            <header className="flex items-start justify-between gap-4 border-b border-slate-200 p-5 sm:p-6">
+              <div className="min-w-0">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Item Audit Trail</span>
+                <h2 className="mt-1 truncate text-lg font-bold text-slate-900">{auditDrawerItem.name}</h2>
+                <p className="mt-0.5 text-sm text-slate-500">Current Spot: {auditDrawerItem.subLocation || 'General Room Area'}</p>
+              </div>
+              <button type="button" aria-label="Close audit history" onClick={() => setAuditDrawerItem(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+              {itemAuditLoading ? (
+                <p className="py-10 text-center text-sm text-slate-500">Loading item history…</p>
+              ) : itemAuditError ? (
+                <p role="alert" className="py-10 text-center text-sm text-rose-600">{itemAuditError}</p>
+              ) : itemAuditEvents.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500">No recorded events for this item yet.</p>
+              ) : (
+                <div className="relative ml-2 space-y-4 border-l-2 border-slate-200">
+                  {itemAuditEvents.map((event) => (
+                    <article key={event.id} className="relative pl-5">
+                      <span className="absolute -left-[6px] top-1.5 h-2.5 w-2.5 rounded-full bg-indigo-600 ring-4 ring-white" />
+                      <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${({
+                            turnover: 'bg-violet-50 text-violet-700 border-violet-200',
+                            restock: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                            stock: 'bg-amber-50 text-amber-800 border-amber-200',
+                            condition: 'bg-amber-50 text-amber-800 border-amber-200',
+                            spot: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                            added: 'bg-sky-50 text-sky-700 border-sky-200',
+                            removed: 'bg-rose-50 text-rose-700 border-rose-200'
+                          } as Record<AuditEvent['type'], string>)[event.type]}`}>
+                            {event.type === 'condition' ? 'Condition / Damage' : event.type === 'spot' ? 'Spot Moved' : event.type[0].toUpperCase() + event.type.slice(1)}
+                          </span>
+                          <time className="shrink-0 text-[11px] text-slate-400">{new Date(event.createdAt).toLocaleString()}</time>
+                        </div>
+                        <p className="text-sm font-medium text-slate-800">{event.summary}</p>
+                        {(event.before !== undefined || event.after !== undefined) && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            {event.before !== undefined && <span className="rounded bg-slate-200/70 px-2 py-1 text-slate-600 line-through">{event.before}</span>}
+                            {event.before !== undefined && event.after !== undefined && <ArrowRight className="h-3 w-3 text-slate-400" />}
+                            {event.after !== undefined && <span className="rounded border border-indigo-100 bg-indigo-50 px-2 py-1 font-medium text-indigo-700">{event.after}</span>}
+                          </div>
+                        )}
+                        <p className="text-[11px] text-slate-400">By {event.actor}</p>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+
       {selectedAsset && (
         <AssetDetailModal
           asset={selectedAsset}
