@@ -121,7 +121,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   const [activeSubSection, setActiveSubSection] = useState('all');
   // Spot / Furniture Sub-location Filtering & Grouping State
   const [selectedSpotFilter, setSelectedSpotFilter] = useState('ALL');
-  const [groupBySpot, setGroupBySpot] = useState(true);
+  const [groupBySpot, setGroupBySpot] = useState(false);
   const [collapsedSpots, setCollapsedSpots] = useState<Record<string, boolean>>({});
 
   // Expanded rooms in the left tree
@@ -764,7 +764,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
           </div>
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(asset.propertyId)}</p>}
-        <h3 className="mt-2 font-bold text-slate-900 text-sm sm:text-base leading-snug">{asset.name}</h3>
+        <h3 className="mt-2 font-bold text-slate-900 text-sm leading-snug">{asset.name}</h3>
         <p className="mt-1 text-xs text-slate-500 truncate">{asset.brandModel} · Tag: {asset.serialId} · {formatINR(asset.purchaseCost)}</p>
         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -822,7 +822,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
           </div>
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(item.propertyId)}</p>}
-        <h3 className="mt-2 font-bold text-slate-900 text-sm sm:text-base leading-snug">{item.name}</h3>
+        <h3 className="mt-2 font-bold text-slate-900 text-sm leading-snug">{item.name}</h3>
         <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
         <div className="mt-4 flex items-center gap-2">
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -852,15 +852,15 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
   // REUSABLE LEFT NAVIGATION SIDEBAR CONTENT (DESKTOP + MOBILE DRAWER)
   // ============================================================================
   const renderSidebarContent = () => (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex flex-col h-full bg-slate-900 text-slate-200 select-none">
       {/* Brand Logo */}
-      <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 shrink-0">
+      <div className="h-16 flex items-center justify-between px-5 border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#FF385C] flex items-center justify-center text-white shadow-sm shadow-[#FF385C]/30">
+          <div className="w-8 h-8 rounded-xl bg-indigo-500 flex items-center justify-center text-white shadow-sm shadow-indigo-500/30">
             <Layers className="w-4 h-4" />
           </div>
           <div>
-            <span className="font-bold text-sm tracking-tight text-slate-900 block leading-none">
+            <span className="font-bold text-sm tracking-tight text-white block leading-none">
               HostVault
             </span>
             <span className="text-[10px] font-semibold text-slate-400 tracking-wider uppercase">
@@ -870,24 +870,24 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
         </div>
         <button
           onClick={() => setMobileNavOpen(false)}
-          className="md:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
+          className="md:hidden p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
       {/* Top Property Switcher inside Left Nav */}
-      <div className="p-3.5 border-b border-slate-200 bg-slate-50/70 shrink-0">
+      <div className="p-3.5 border-b border-slate-800 bg-slate-900/60 shrink-0">
         <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 px-1">
           Active Property
         </label>
         <div className="relative">
-          <Building2 className="w-3.5 h-3.5 text-[#FF385C] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Building2 className="w-3.5 h-3.5 text-indigo-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <select
             aria-label="Property Switcher"
             value={selectedPropertyId}
             onChange={(e) => handlePropertySwitch(e.target.value)}
-            className="w-full appearance-none bg-white border border-slate-200 hover:border-slate-300 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#FF385C]/25 focus:border-[#FF385C] shadow-2xs cursor-pointer truncate"
+            className="w-full appearance-none bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-xl pl-8 pr-8 py-2 text-xs font-semibold text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 shadow-2xs cursor-pointer truncate"
           >
             {properties.map((p) => (
               <option key={p.id} value={p.id}>
@@ -914,8 +914,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 setMobileNavOpen(false);
               }}
               className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'overview'
-                  ? 'bg-[#FF385C]/10 text-[#FF385C]'
-                  : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
             >
               <span className="flex items-center gap-2.5">
@@ -923,7 +923,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 Action Center
               </span>
               {kpis.lowOrOutCount + kpis.maintenanceIssuesCount > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#FF385C] text-white">
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500/20 text-amber-300 font-semibold">
                   {kpis.lowOrOutCount + kpis.maintenanceIssuesCount}
                 </span>
               )}
@@ -935,8 +935,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 setMobileNavOpen(false);
               }}
               className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'reorder'
-                  ? 'bg-[#FF385C]/10 text-[#FF385C]'
-                  : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
             >
               <span className="flex items-center gap-2.5">
@@ -944,7 +944,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 Reorder List
               </span>
               {reorderItems.length > 0 && (
-                <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-amber-100 text-amber-800">
+                <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-rose-500 text-white font-semibold">
                   {reorderItems.length}
                 </span>
               )}
@@ -953,8 +953,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
             <button
               onClick={() => startTurnoverMode(selectedPropertyId)}
               className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'turnover'
-                  ? 'bg-[#FF385C]/10 text-[#FF385C]'
-                  : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
                 }`}
             >
               <span className="flex items-center gap-2.5">
@@ -967,7 +967,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
             <button
               type="button"
               onClick={() => { setActiveView('audit'); setMobileNavOpen(false); }}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'audit' ? 'bg-[#FF385C]/10 text-[#FF385C]' : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'}`}
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${activeView === 'audit' ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'}`}
             >
               <span className="flex items-center gap-2.5"><HistoryIcon className="w-4 h-4 shrink-0" />Audit History</span>
             </button>
@@ -983,7 +983,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
             <button
               onClick={() => setShowAddRoomModal(true)}
               title="Add New Room"
-              className="text-[11px] font-semibold text-[#FF385C] hover:text-[#E02849] flex items-center gap-0.5 cursor-pointer"
+              className="text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 flex items-center gap-0.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Room</span>
@@ -1008,8 +1008,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                   <div
                     onClick={() => handleSelectRoomSubsection(room.id, 'all')}
                     className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer select-none ${isRoomActive
-                        ? 'bg-slate-900 text-white shadow-2xs'
-                        : 'text-slate-700 hover:bg-slate-100/90'
+                        ? 'bg-slate-800 text-white shadow-2xs'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
                       }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -1019,7 +1019,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                         onClick={(e) => toggleRoomAccordion(room.id, e)}
                         className={`p-0.5 rounded-md transition-colors ${isRoomActive
                             ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                            : 'text-slate-400 hover:bg-slate-200 hover:text-slate-700'
+                            : 'text-slate-500 hover:bg-slate-700 hover:text-slate-200'
                           }`}
                       >
                         {isExpanded ? (
@@ -1031,7 +1031,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
                       <RoomIcon
                         type={room.icon}
-                        className={`w-3.5 h-3.5 shrink-0 ${isRoomActive ? 'text-[#FF385C]' : 'text-slate-500'
+                        className={`w-3.5 h-3.5 shrink-0 ${isRoomActive ? 'text-indigo-300' : 'text-indigo-400'
                           }`}
                       />
                       <span className="truncate">{room.name}</span>
@@ -1053,8 +1053,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
                       <span
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isRoomActive
-                            ? 'bg-slate-800 text-slate-200'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-slate-700 text-slate-200'
+                            : 'bg-slate-800 text-slate-400'
                           }`}
                       >
                         {stats.totalItems}
@@ -1064,13 +1064,13 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
                   {/* Collapsible Room Subsections */}
                   {isExpanded && (
-                    <div className="mt-1 ml-4 pl-2.5 border-l-2 border-slate-200/80 space-y-0.5 pb-1">
+                    <div className="mt-1 ml-4 pl-2.5 border-l-2 border-slate-700 space-y-0.5 pb-1">
                       <button
                         type="button"
                         onClick={() => handleSelectRoomSubsection(room.id, 'all')}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'all'
-                            ? 'bg-[#FF385C]/10 text-[#FF385C] font-semibold'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            ? 'bg-indigo-600 text-white font-semibold'
+                            : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                           }`}
                       >
                         <span>All Items</span>
@@ -1083,8 +1083,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                         type="button"
                         onClick={() => handleSelectRoomSubsection(room.id, 'assets')}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'assets'
-                            ? 'bg-[#FF385C]/10 text-[#FF385C] font-semibold'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            ? 'bg-indigo-600 text-white font-semibold'
+                            : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                           }`}
                       >
                         <span className="flex items-center gap-1.5">
@@ -1105,8 +1105,8 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                         type="button"
                         onClick={() => handleSelectRoomSubsection(room.id, 'consumables')}
                         className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'consumables'
-                            ? 'bg-[#FF385C]/10 text-[#FF385C] font-semibold'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            ? 'bg-indigo-600 text-white font-semibold'
+                            : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                           }`}
                       >
                         <span className="flex items-center gap-1.5">
@@ -1132,20 +1132,20 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       </div>
 
       {/* Bottom Add Room Footer Button */}
-      <div className="p-3.5 border-t border-slate-200 shrink-0 space-y-2">
+      <div className="p-3.5 border-t border-slate-800 shrink-0 space-y-2">
         <button
           type="button"
           onClick={() => { setActiveView('settings'); setMobileNavOpen(false); }}
-          className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${activeView === 'settings' ? 'bg-[#FF385C]/10 border-[#FF385C]/30 text-[#FF385C]' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-700'}`}
+          className={`w-full py-2 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${activeView === 'settings' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'}`}
         >
           <SettingsIcon className="w-3.5 h-3.5" />
           <span>Settings</span>
         </button>
         <button
           onClick={() => setShowAddRoomModal(true)}
-          className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
         >
-          <FolderPlus className="w-3.5 h-3.5 text-[#FF385C]" />
+          <FolderPlus className="w-3.5 h-3.5 text-indigo-400" />
           <span>Add Custom Room</span>
         </button>
       </div>
@@ -1157,7 +1157,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       {/* =====================================================================
           DESKTOP FIXED LEFT SIDEBAR
       ===================================================================== */}
-      <aside className="hidden md:block md:w-72 md:fixed md:inset-y-0 border-r border-slate-200 z-30">
+      <aside className="hidden md:block md:w-72 md:fixed md:inset-y-0 border-r border-slate-800 z-30">
         {renderSidebarContent()}
       </aside>
 
@@ -1181,7 +1181,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       ===================================================================== */}
       <div className="flex-1 md:pl-72 flex flex-col min-h-screen">
         {/* TOP CONTEXTUAL BAR */}
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+        <header className={`sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 ${activeView === 'room' ? 'min-h-[76px] py-3' : 'h-16'} flex items-center justify-between gap-3`}>
           {/* Left: Mobile Drawer Trigger + Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -1192,7 +1192,18 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 truncate">
+            {activeView === 'room' && currentRoomObj && (
+              <div className="min-w-0">
+                <h1 className="truncate text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{currentRoomObj.name}</h1>
+                <p className="truncate text-xs sm:text-sm text-slate-500">
+                  {selectedPropertyId === 'all' ? 'All Properties' : properties.find((p) => p.id === selectedPropertyId)?.name}
+                  {selectedPropertyId !== 'all' && properties.find((p) => p.id === selectedPropertyId)?.location
+                    ? ` · ${properties.find((p) => p.id === selectedPropertyId)?.location}`
+                    : ''}
+                </p>
+              </div>
+            )}
+            <div className={`items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 truncate ${activeView === 'room' ? 'hidden' : 'flex'}`}>
               <span className="hidden sm:inline text-slate-400">
                 {selectedPropertyId === 'all'
                   ? 'All Properties'
@@ -1238,7 +1249,11 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
 
           {/* Right: Search + Quick Add */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <div className="relative hidden sm:block w-52 lg:w-64">
+            {activeView === 'room' && <button type="button" onClick={() => { setAuditInitialQuery(''); setActiveView('audit'); }}
+              className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <HistoryIcon className="h-4 w-4 text-indigo-600" /> History
+            </button>}
+            <div className={`relative w-52 lg:w-64 ${activeView === 'room' ? 'hidden' : 'hidden sm:block'}`}>
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1268,7 +1283,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                       : (ROOM_SPOT_SUGGESTIONS[activeRoomId] || ROOM_SPOT_SUGGESTIONS.default)[0]
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF385C] hover:bg-[#E02849] text-white text-xs sm:text-sm font-semibold shadow-sm shadow-[#FF385C]/25 transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/25 transition-all cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Add Item</span>
@@ -1285,7 +1300,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
         )}
 
         {/* MAIN CONTENT BODY */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6">
+        <main className="flex-1 w-full px-4 sm:px-8 py-4 sm:py-6">
           {activeView === 'audit' && !isLoadingData && (
             <AuditHistoryView properties={properties} rooms={rooms} selectedPropertyId={selectedPropertyId} />
           )}
@@ -1314,156 +1329,75 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
             </div>
           )}
           {!isLoadingData && activeView === 'room' && currentRoomObj && (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {/* Room Header Card */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-12 h-12 rounded-2xl bg-[#FF385C]/10 text-[#FF385C] flex items-center justify-center shrink-0">
-                      <RoomIcon type={currentRoomObj.icon} className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">
-                          {selectedPropertyId === 'all'
-                            ? 'All Properties'
-                            : properties.find((p) => p.id === selectedPropertyId)?.shortName}
-                        </span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${currentRoomStats.healthScore === 100
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : currentRoomStats.healthScore >= 75
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
-                            }`}
-                        >
-                          Room Health: {currentRoomStats.healthScore}%
-                        </span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
-                          {currentRoomStats.spotsCount} Spots / Zones
-                        </span>
-                      </div>
-                      <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                        {currentRoomObj.name}
-                      </h1>
-                      <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                        Insured Asset Value:{' '}
-                        <strong className="text-slate-800">
-                          {formatINR(currentRoomStats.totalAssetValue)}
-                        </strong>{' '}
-                        • {currentRoomStats.assetsCount} Fixed Assets &{' '}
-                        {currentRoomStats.consumablesCount} Consumables
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Quick Room-Scoped Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <button
-                      onClick={() =>
-                        setAddModalConfig({
-                          type: 'asset',
-                          roomId: currentRoomObj.id,
-                          subLocation:
-                            selectedSpotFilter !== 'ALL'
-                              ? selectedSpotFilter
-                              : (ROOM_SPOT_SUGGESTIONS[currentRoomObj.id] ||
-                                ROOM_SPOT_SUGGESTIONS.default)[0]
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Armchair className="w-3.5 h-3.5 text-slate-600" />
-                      <span>+ Add Asset</span>
-                    </button>
-                    <button
-                      onClick={() =>
-                        setAddModalConfig({
-                          type: 'consumable',
-                          roomId: currentRoomObj.id,
-                          subLocation:
-                            selectedSpotFilter !== 'ALL'
-                              ? selectedSpotFilter
-                              : (ROOM_SPOT_SUGGESTIONS[currentRoomObj.id] ||
-                                ROOM_SPOT_SUGGESTIONS.default)[0]
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Package className="w-3.5 h-3.5 text-[#FF385C]" />
-                      <span>+ Add Consumable</span>
-                    </button>
-                  </div>
-                </div>
-
+              <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-2xs">
                 {/* Row 1: Synchronized Subsection Tabs + "Group by: Spot / Furniture" Toggle */}
-                <div className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 overflow-x-auto">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                  <div className="flex items-center gap-1 overflow-x-auto">
                     {[
                       {
                         id: 'all',
-                        label: 'All Items',
-                        count: roomFilteredAssets.length + roomFilteredConsumables.length
+                        label: 'All Items'
                       },
                       {
                         id: 'assets',
-                        label: 'Fixed Assets',
-                        count: roomFilteredAssets.length
+                        label: 'Fixed Assets'
                       },
                       {
                         id: 'consumables',
-                        label: 'Consumables & Amenities',
-                        count: roomFilteredConsumables.length
+                        label: 'Consumables & Amenities'
                       }
                     ].map((tab) => (
                       <button
                         key={tab.id}
                         onClick={() => setActiveSubSection(tab.id)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap flex items-center gap-2 transition-all cursor-pointer ${activeSubSection === tab.id
-                            ? 'bg-[#FF385C] text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                        className={`px-3.5 py-2 rounded-lg text-sm font-medium whitespace-nowrap flex items-center gap-2 transition-all cursor-pointer ${activeSubSection === tab.id
+                            ? 'bg-slate-900 text-white shadow-xs'
+                            : 'text-slate-600 hover:bg-slate-50'
                           }`}
                       >
                         <span>{tab.label}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${activeSubSection === tab.id
-                              ? 'bg-white/20 text-white'
-                              : 'bg-white text-slate-700'
-                            }`}
-                        >
-                          {tab.count}
-                        </span>
                       </button>
                     ))}
                   </div>
 
+                  <div className="flex items-center justify-end gap-2">
+                  <label className="relative block flex-1 sm:flex-none sm:w-64">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input type="text" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search item or wardrobe..."
+                      className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none" />
+                  </label>
                   {/* Group by Spot / Furniture Switch */}
                   <button
                     type="button"
                     onClick={() => setGroupBySpot((prev) => !prev)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer shrink-0 ${groupBySpot
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200 shadow-2xs'
+                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border transition-all cursor-pointer shrink-0 ${groupBySpot
+                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                       }`}
                   >
                     <LayoutGrid className="w-3.5 h-3.5" />
                     <span>Group by: {groupBySpot ? 'Spot / Furniture' : 'Flat List'}</span>
                   </button>
+                  </div>
                 </div>
 
+              </div>
                 {/* Row 2: Spot / Furniture Filter Chips Bar */}
                 {roomSpotChips.length > 0 && (
-                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center gap-2 overflow-x-auto pb-1">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1 shrink-0 mr-1">
+                  <div className="flex items-center gap-2 overflow-x-auto py-1">
+                    <span className="text-sm font-medium text-slate-500 flex items-center gap-1.5 shrink-0 mr-1">
                       <MapPin className="w-3.5 h-3.5 text-indigo-500" />
                       Spots:
                     </span>
                     <button
                       type="button"
                       onClick={() => setSelectedSpotFilter('ALL')}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${selectedSpotFilter === 'ALL'
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                      className={`px-3.5 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-all cursor-pointer border ${selectedSpotFilter === 'ALL'
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                         }`}
                     >
                       All Spots ({roomBaseAssets.length + roomBaseConsumables.length})
@@ -1473,25 +1407,17 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                         key={chip.name}
                         type="button"
                         onClick={() => setSelectedSpotFilter(chip.name)}
-                        className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer ${selectedSpotFilter === chip.name
+                        className={`px-3.5 py-1.5 rounded-full text-sm font-medium whitespace-nowrap flex items-center gap-1.5 transition-all cursor-pointer border ${selectedSpotFilter === chip.name
                             ? 'bg-indigo-600 text-white shadow-2xs'
-                            : 'bg-indigo-50/70 text-indigo-800 border border-indigo-200/60 hover:bg-indigo-100/70'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                       >
                         <span>{chip.name}</span>
-                        <span
-                          className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${selectedSpotFilter === chip.name
-                              ? 'bg-white/20 text-white'
-                              : 'bg-white text-indigo-700'
-                            }`}
-                        >
-                          {chip.count}
-                        </span>
+                        <span className="text-xs opacity-75">({chip.count})</span>
                       </button>
                     ))}
                   </div>
                 )}
-              </div>
 
               {/* =============================================================
                   MODE 1: GROUPED BY SPOT / FURNITURE ACCORDION CARDS
@@ -1616,45 +1542,16 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                 /* =============================================================
                    MODE 2: FLAT LIST VIEW (WITH SPOT PILL BADGES ON EACH CARD)
                 ============================================================= */
-                <div className="space-y-6">
-                  {(activeSubSection === 'all' || activeSubSection === 'assets') && (
-                    <section className="space-y-3">
-                      <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                        <Armchair className="w-4 h-4 text-slate-700" />
-                        <span>Fixed Assets ({roomFilteredAssets.length})</span>
-                      </h2>
-                      {roomFilteredAssets.length === 0 ? (
-                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
-                          No fixed assets match this filter.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                          {roomFilteredAssets.map((asset) => renderAssetCard(asset, true))}
-                        </div>
-                      )}
-                    </section>
-                  )}
-
-                  {(activeSubSection === 'all' || activeSubSection === 'consumables') && (
-                    <section className="space-y-3">
-                      <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 flex items-center gap-2">
-                        <Package className="w-4 h-4 text-slate-700" />
-                        <span>Consumables & Amenities ({roomFilteredConsumables.length})</span>
-                      </h2>
-                      {roomFilteredConsumables.length === 0 ? (
-                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs text-slate-500">
-                          No consumables match this filter.
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                          {roomFilteredConsumables.map((item) =>
-                            renderConsumableCard(item, true)
-                          )}
-                        </div>
-                      )}
-                    </section>
-                  )}
-                </div>
+                roomFilteredAssets.length + roomFilteredConsumables.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+                    No items match this room and filter.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                    {roomFilteredAssets.map((asset) => renderAssetCard(asset, true))}
+                    {roomFilteredConsumables.map((item) => renderConsumableCard(item, true))}
+                  </div>
+                )
               )}
             </div>
           )}
