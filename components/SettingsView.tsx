@@ -189,7 +189,7 @@ export default function SettingsView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `stockstay-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `hostvault-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
