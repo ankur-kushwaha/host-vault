@@ -114,7 +114,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     initialData?.properties[0]?.id ?? 'prop-1'
   ); // 'all' | propertyId
   // activeView: 'overview' | 'reorder' | 'turnover' | 'room'
-  const [activeView, setActiveView] = useState('room');
+  const [activeView, setActiveView] = useState('overview');
   const [activeRoomId, setActiveRoomId] = useState(
     initialData?.rooms.find((r) => r.id === 'master-bed')?.id ?? initialData?.rooms[0]?.id ?? 'master-bed'
   );
@@ -1203,11 +1203,11 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
       {/* =====================================================================
           MAIN WORKSPACE SHELL
       ===================================================================== */}
-      <div className="flex-1 md:pl-72 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 md:pl-72 flex flex-col min-h-screen">
         {/* TOP CONTEXTUAL BAR */}
-        <header className={`sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-8 ${activeView === 'room' || activeView === 'reorder' ? 'min-h-[76px] py-3' : 'h-16'} flex items-center justify-between gap-3`}>
+        <header className={`sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-8 ${activeView === 'room' || activeView === 'reorder' ? 'min-h-[76px] py-3' : 'h-16'} flex items-center justify-between gap-2 sm:gap-3`}>
           {/* Left: Mobile Drawer Trigger + Breadcrumb */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-1 items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open Room Navigation"
@@ -1264,7 +1264,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
           </div>
 
           {/* Right: Search + Quick Add */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {(activeView === 'room' || activeView === 'reorder') && <button type="button" onClick={() => setActiveView('audit')}
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <HistoryIcon className="h-4 w-4 text-indigo-600" /> History
@@ -1299,7 +1299,7 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
                       : (ROOM_SPOT_SUGGESTIONS[activeRoomId] || ROOM_SPOT_SUGGESTIONS.default)[0]
                 })
               }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/25 transition-all cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/25 transition-all cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>Add Item</span>
