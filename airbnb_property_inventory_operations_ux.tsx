@@ -184,6 +184,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
   // Modals & Drawers
   const [selectedAsset, setSelectedAsset] = useState<AssetItem | null>(null);
+  const [selectedConsumable, setSelectedConsumable] = useState<ConsumableItem | null>(null);
   const [addModalConfig, setAddModalConfig] = useState<AddModalConfig | null>(null); // { type: 'asset' | 'consumable', roomId, subLocation }
   const [showAddRoomModal, setShowAddRoomModal] = useState(false);
   const [copiedReorderList, setCopiedReorderList] = useState(false);
@@ -465,6 +466,26 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }
   };
 
+  const handleUpdateConsumable = async (updatedItem: ConsumableItem) => {
+    const previous = consumables;
+    setConsumables((current) => current.map((item) => item.id === updatedItem.id ? updatedItem : item));
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(updatedItem.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedItem)
+      });
+      if (!res.ok) throw new Error('Consumable update failed');
+      const saved: ConsumableItem = await res.json();
+      setConsumables((current) => current.map((item) => item.id === saved.id ? saved : item));
+      setSelectedConsumable(null);
+      triggerToast(`Updated "${saved.name}"`);
+    } catch {
+      setConsumables(previous);
+      triggerToast('Failed to save consumable changes to database');
+    }
+  };
+
   const handleDeleteAsset = async (asset: AssetItem) => {
     if (!window.confirm(`Remove ${asset.name} from inventory?`)) return;
     try {
@@ -498,6 +519,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          name: updatedAsset.name,
+          brandModel: updatedAsset.brandModel,
+          purchaseDate: updatedAsset.purchaseDate,
+          purchaseCost: updatedAsset.purchaseCost,
+          warrantyExpiry: updatedAsset.warrantyExpiry,
+          serialId: updatedAsset.serialId,
           condition: updatedAsset.condition,
           roomId: updatedAsset.roomId,
           subLocation: updatedAsset.subLocation,
@@ -878,13 +905,15 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }[status];
 
     return (
-      <article key={item.id} className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs">
+      <article key={item.id} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedConsumable(item); } }}
+        className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-teal-700 bg-teal-50 border border-teal-200">Consumable</span>
             <span className="truncate text-xs text-slate-500">{item.category}</span>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button type="button" title={`View history for ${item.name}`} aria-label={`View history for ${item.name}`}
               onClick={() => showItemHistory(item)} className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50">
               <HistoryIcon className="w-4 h-4" />
@@ -898,7 +927,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(item.propertyId)}</p>}
         <h3 className="mt-2 font-bold text-slate-900 text-[13px] leading-snug">{item.name}</h3>
         <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
           <select aria-label={`Location for ${item.name}`} value={item.subLocation}
             onChange={(e) => handleMoveConsumable(item, e.target.value)}
@@ -2140,6 +2169,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           onSave={handleUpdateAsset}
         />
       )}
+      {selectedConsumable && (
+        <ConsumableDetailModal
+          item={selectedConsumable}
+          rooms={rooms}
+          onClose={() => setSelectedConsumable(null)}
+          onSave={handleUpdateConsumable}
+        />
+      )}
 
       {addModalConfig && (
         <AddItemModal
@@ -2167,6 +2204,98 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 }
 
 // ============================================================================
+// SUB-COMPONENT: EDIT CONSUMABLE
+// ============================================================================
+
+function ConsumableDetailModal({
+  item,
+  rooms,
+  onClose,
+  onSave
+}: {
+  item: ConsumableItem;
+  rooms: RoomDef[];
+  onClose: () => void;
+  onSave: (updatedItem: ConsumableItem) => void;
+}) {
+  const [name, setName] = useState(item.name);
+  const [category, setCategory] = useState(item.category);
+  const [roomId, setRoomId] = useState(item.roomId);
+  const [subLocation, setSubLocation] = useState(item.subLocation || 'General Room Area');
+  const [currentQty, setCurrentQty] = useState(item.currentQty);
+  const [parLevel, setParLevel] = useState(item.parLevel);
+  const [unit, setUnit] = useState(item.unit);
+  const [unitCost, setUnitCost] = useState(item.unitCost);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSave({
+      ...item,
+      name: name.trim(), category, roomId,
+      subLocation: subLocation.trim() || 'General Room Area',
+      currentQty: Math.max(0, currentQty), parLevel: Math.max(1, parLevel),
+      unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost)
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4" onClick={onClose}>
+      <form onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl">
+        <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">Consumable</span>
+            <h3 className="font-bold text-slate-900 text-base">Edit {item.name}</h3>
+          </div>
+          <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Close edit form">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 p-4 sm:p-6 space-y-4 overflow-y-auto">
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Item Name</label>
+            <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-700">Category
+              <select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
+                {[...new Set([...CONSUMABLE_CATEGORIES, category])].map((value) => <option key={value} value={value}>{value}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Room
+              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
+                {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-700">Spot / Furniture
+            <input value={subLocation} onChange={(e) => setSubLocation(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <label className="text-xs font-semibold text-slate-700">Current Qty
+              <input type="number" min="0" value={currentQty} onChange={(e) => setCurrentQty(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Par Target
+              <input type="number" min="1" value={parLevel} onChange={(e) => setParLevel(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Unit
+              <input value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Unit Cost (₹)
+              <input type="number" min="0" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+          </div>
+        </div>
+        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700">Cancel</button>
+          <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================================
 // SUB-COMPONENT: ASSET DETAIL, CONDITION & SPOT/WARDROBE MOVE MODAL
 // ============================================================================
 
@@ -2184,6 +2313,12 @@ function AssetDetailModal({
   const [condition, setCondition] = useState(asset.condition);
   const [roomId, setRoomId] = useState(asset.roomId);
   const [subLocation, setSubLocation] = useState(asset.subLocation || 'General Room Area');
+  const [name, setName] = useState(asset.name);
+  const [brandModel, setBrandModel] = useState(asset.brandModel);
+  const [purchaseDate, setPurchaseDate] = useState(asset.purchaseDate);
+  const [purchaseCost, setPurchaseCost] = useState(asset.purchaseCost);
+  const [warrantyExpiry, setWarrantyExpiry] = useState(asset.warrantyExpiry);
+  const [serialId, setSerialId] = useState(asset.serialId);
   const [notes, setNotes] = useState(asset.notes);
   const [repairEstimate, setRepairEstimate] = useState(asset.repairEstimate || 0);
 
@@ -2199,6 +2334,12 @@ function AssetDetailModal({
     e.preventDefault();
     onSave({
       ...asset,
+      name: name.trim() || asset.name,
+      brandModel,
+      purchaseDate,
+      purchaseCost: Math.max(0, purchaseCost),
+      warrantyExpiry,
+      serialId,
       condition,
       roomId,
       subLocation: subLocation.trim() || 'General Room Area',
@@ -2208,15 +2349,15 @@ function AssetDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full overflow-hidden shadow-2xl"
+        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-mono text-slate-400">#{asset.serialId}</span>
-            <h3 className="font-bold text-slate-900 text-base">{asset.name}</h3>
+            <h3 className="font-bold text-slate-900 text-base">Edit {asset.name}</h3>
           </div>
           <button
             type="button"
@@ -2227,20 +2368,26 @@ function AssetDetailModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
-          <div className="grid grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200/70 text-xs">
-            <div>
-              <span className="text-slate-400 block">Brand / Model</span>
-              <strong className="text-slate-800">{asset.brandModel}</strong>
-            </div>
-            <div>
-              <span className="text-slate-400 block">Replacement Value</span>
-              <strong className="text-slate-800">{formatINR(asset.purchaseCost)}</strong>
-            </div>
-            <div>
-              <span className="text-slate-400 block">Warranty Expiry</span>
-              <strong className="text-slate-800">{asset.warrantyExpiry}</strong>
-            </div>
+        <div className="min-h-0 flex-1 p-4 sm:p-6 space-y-4 overflow-y-auto">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-xs font-semibold text-slate-700">Item Name
+              <input required value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Brand / Model
+              <input value={brandModel} onChange={(e) => setBrandModel(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Serial / Tag
+              <input value={serialId} onChange={(e) => setSerialId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Purchase Cost (₹)
+              <input type="number" min="0" value={purchaseCost} onChange={(e) => setPurchaseCost(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Purchase Date
+              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-700">Warranty Expiry
+              <input type="date" value={warrantyExpiry} onChange={(e) => setWarrantyExpiry(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
           </div>
 
           <div>
@@ -2352,7 +2499,7 @@ function AssetDetailModal({
           )}
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
@@ -2460,12 +2607,12 @@ function AddItemModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full overflow-hidden shadow-2xl"
+        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h3 className="font-bold text-slate-900 text-base">Add Item to Room & Spot</h3>
           <button
             type="button"
@@ -2476,7 +2623,7 @@ function AddItemModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+        <div className="min-h-0 flex-1 p-4 sm:p-6 space-y-4 overflow-y-auto">
           <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
             <button
               type="button"
@@ -2713,7 +2860,7 @@ function AddItemModal({
           )}
         </div>
 
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+        <div className="shrink-0 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}

@@ -19,6 +19,12 @@ export async function PATCH(
     }
 
     const updates: Partial<AssetItem> = {
+      name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
+      brandModel: typeof body.brandModel === 'string' ? body.brandModel : existing.brandModel,
+      purchaseDate: typeof body.purchaseDate === 'string' ? body.purchaseDate : existing.purchaseDate,
+      purchaseCost: typeof body.purchaseCost === 'number' ? Math.max(0, body.purchaseCost) : existing.purchaseCost,
+      warrantyExpiry: typeof body.warrantyExpiry === 'string' ? body.warrantyExpiry : existing.warrantyExpiry,
+      serialId: typeof body.serialId === 'string' ? body.serialId : existing.serialId,
       condition: typeof body.condition === 'string' ? body.condition : existing.condition,
       roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
       subLocation:

@@ -19,8 +19,9 @@ export async function PATCH(
     }
 
     let nextQty = existing.currentQty;
+    const nextParLevel = typeof body.parLevel === 'number' ? Math.max(1, body.parLevel) : existing.parLevel;
     if (body.restockToPar) {
-      nextQty = existing.parLevel;
+      nextQty = nextParLevel;
     } else if (typeof body.delta === 'number') {
       nextQty = Math.max(0, existing.currentQty + body.delta);
     } else if (typeof body.currentQty === 'number') {
@@ -30,7 +31,17 @@ export async function PATCH(
     const nextSpot = typeof body.subLocation === 'string'
       ? body.subLocation.trim() || 'General Room Area'
       : existing.subLocation;
-    await col.updateOne({ id }, { $set: { currentQty: nextQty, subLocation: nextSpot } });
+    const updates: Partial<ConsumableItem> = {
+      currentQty: nextQty,
+      parLevel: nextParLevel,
+      subLocation: nextSpot,
+      name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
+      category: typeof body.category === 'string' ? body.category : existing.category,
+      roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
+      unit: typeof body.unit === 'string' ? body.unit.trim() || existing.unit : existing.unit,
+      unitCost: typeof body.unitCost === 'number' ? Math.max(0, body.unitCost) : existing.unitCost
+    };
+    await col.updateOne({ id }, { $set: updates });
 
     if (nextQty !== existing.currentQty) {
       await recordAuditEvent(db, {
@@ -41,16 +52,16 @@ export async function PATCH(
         before: `${existing.currentQty} ${existing.unit}`, after: `${nextQty} ${existing.unit}`, actor: 'Host / Admin'
       });
     }
-    if (nextSpot !== existing.subLocation) {
+    if (nextSpot !== existing.subLocation || updates.roomId !== existing.roomId) {
       await recordAuditEvent(db, {
         type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
-        itemName: existing.name, roomId: existing.roomId, spot: nextSpot,
-        summary: `Moved spot from ${existing.subLocation} to ${nextSpot}`,
-        before: existing.subLocation, after: nextSpot, actor: 'Host / Admin'
+        itemName: updates.name || existing.name, roomId: updates.roomId || existing.roomId, spot: nextSpot,
+        summary: `Moved from ${existing.roomId} / ${existing.subLocation} to ${updates.roomId} / ${nextSpot}`,
+        before: `${existing.roomId} / ${existing.subLocation}`, after: `${updates.roomId} / ${nextSpot}`, actor: 'Host / Admin'
       });
     }
 
-    return NextResponse.json({ ...existing, currentQty: nextQty, subLocation: nextSpot });
+    return NextResponse.json({ ...existing, ...updates });
   } catch (error) {
     console.error('PATCH /api/consumables/[id] failed:', error);
     return NextResponse.json(
