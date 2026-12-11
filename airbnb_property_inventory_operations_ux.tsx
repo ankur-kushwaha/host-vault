@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   LayoutDashboard,
   Package,
@@ -13,6 +13,7 @@ import {
   ChevronRight,
   AlertTriangle,
   CheckCircle2,
+  ShieldCheck,
   ShoppingBag,
   Wrench,
   ArrowRight,
@@ -35,6 +36,7 @@ import {
   ListFilter,
   Settings as SettingsIcon,
   History as HistoryIcon,
+  LoaderCircle,
   Trash2
 } from 'lucide-react';
 import SettingsView from '@/components/SettingsView';
@@ -191,6 +193,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [auditDrawerItem, setAuditDrawerItem] = useState<Pick<AssetItem, 'id' | 'name' | 'subLocation'> | Pick<ConsumableItem, 'id' | 'name' | 'subLocation'> | null>(null);
   const [itemAuditEvents, setItemAuditEvents] = useState<AuditEvent[]>([]);
+  const [recentActivity, setRecentActivity] = useState<AuditEvent[]>([]);
+  const [ajaxPending, setAjaxPending] = useState(0);
   const [itemAuditLoading, setItemAuditLoading] = useState(false);
   const [itemAuditError, setItemAuditError] = useState('');
 
@@ -202,6 +206,24 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [inspectionAssetChecks, setInspectionAssetChecks] = useState<Record<string, AssetCheck>>({});
   const [inspectionConsumableUsage, setInspectionConsumableUsage] = useState<Record<string, number>>({});
   const [turnoverCompleted, setTurnoverCompleted] = useState(false);
+
+  useLayoutEffect(() => {
+    const originalFetch = window.fetch;
+    let pending = 0;
+    const trackedFetch: typeof window.fetch = (input, init) => {
+      pending += 1;
+      setAjaxPending(pending);
+      return originalFetch.call(window, input, init).finally(() => {
+        pending = Math.max(0, pending - 1);
+        setAjaxPending(pending);
+      });
+    };
+
+    window.fetch = trackedFetch;
+    return () => {
+      if (window.fetch === trackedFetch) window.fetch = originalFetch;
+    };
+  }, []);
 
   // Fallback fetch if rendered client-only without SSR initialData
   useEffect(() => {
@@ -254,6 +276,21 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       .finally(() => { if (!controller.signal.aborted) setItemAuditLoading(false); });
     return () => controller.abort();
   }, [auditDrawerItem?.id]);
+
+  useEffect(() => {
+    if (activeView !== 'overview') return;
+    const controller = new AbortController();
+    fetch(`/api/audit?propertyId=${encodeURIComponent(selectedPropertyId)}`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load recent activity');
+        return res.json();
+      })
+      .then((events: AuditEvent[]) => setRecentActivity(events.slice(0, 4)))
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.name !== 'AbortError') setRecentActivity([]);
+      });
+    return () => controller.abort();
+  }, [activeView, selectedPropertyId]);
 
   // Reset spot filter whenever room changes
   useEffect(() => {
@@ -1344,7 +1381,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
           {/* Right: Search + Quick Add */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {(activeView === 'room' || activeView === 'reorder') && <button type="button" onClick={() => setActiveView('audit')}
+            {(activeView === 'room' || activeView === 'reorder' || activeView === 'overview') && <button type="button" onClick={() => setActiveView('audit')}
               className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               <HistoryIcon className="h-4 w-4 text-indigo-600" /> History
             </button>}
@@ -1383,6 +1420,15 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               <Plus className="w-4 h-4" />
               <span>Add Item</span>
             </button>}
+            <div
+              role={ajaxPending > 0 ? 'status' : undefined}
+              aria-label={ajaxPending > 0 ? 'Loading data' : undefined}
+              aria-hidden={ajaxPending === 0}
+              title={ajaxPending > 0 ? 'Loading' : undefined}
+              className="flex h-8 w-8 shrink-0 items-center justify-center"
+            >
+              <LoaderCircle className={`h-4 w-4 text-indigo-600 ${ajaxPending > 0 ? 'animate-spin opacity-100' : 'opacity-0'}`} />
+            </div>
           </div>
         </header>
 
@@ -1655,331 +1701,113 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               VIEW B: ACTION CENTER / GLOBAL OVERVIEW
           ================================================================= */}
           {activeView === 'overview' && (
-            <div className="space-y-6">
-              {/* Hero Welcome Banner */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                      <RefreshCw className="w-3 h-3" />
-                      {selectedPropertyId === 'all'
-                        ? '1 Turnover Pending Today'
-                        : properties.find((p) => p.id === selectedPropertyId)?.status}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      Next Check-in:{' '}
-                      <strong className="text-slate-700">
-                        {selectedPropertyId === 'all'
-                          ? properties[0]?.nextCheckIn || 'Today, 3:00 PM'
-                          : properties.find((p) => p.id === selectedPropertyId)?.nextCheckIn}
-                      </strong>
-                    </span>
+            <div className="space-y-4 sm:space-y-5">
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+                <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-slate-500">Insured Fixed Assets</p>
+                    <ShieldCheck className="h-4 w-4 shrink-0 text-indigo-600" />
                   </div>
-                  <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                    Property Readiness & Room Health
-                  </h1>
-                  <p className="text-sm text-slate-500 mt-0.5">
-                    Select any room from the left navigation tree or click a room card below to inspect items grouped by wardrobe, cabinet, or furniture spot.
-                  </p>
+                  <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{formatINR(kpis.totalAssetValue)}</p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    onClick={() => setActiveView('reorder')}
-                    className="px-4 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <ShoppingBag className="w-4 h-4 text-slate-600" />
-                    Reorder List ({reorderItems.length})
-                  </button>
-                  <button
-                    onClick={() => startTurnoverMode(selectedPropertyId)}
-                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-[#FF385C]" />
-                    Start Turnover Check
-                  </button>
+                <button type="button" onClick={() => setActiveView('reorder')}
+                  className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 text-left hover:border-amber-300 transition-colors">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-slate-500">Low-Stock Consumables</p>
+                    <Package className="h-4 w-4 shrink-0 text-amber-500" />
+                  </div>
+                  <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{kpis.lowOrOutCount}</p>
+                </button>
+                <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-slate-500">Repair / Damage Alerts</p>
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
+                  </div>
+                  <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{kpis.maintenanceIssuesCount}</p>
+                </div>
+                <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs sm:text-sm text-slate-500">Total Tracked Items</p>
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  </div>
+                  <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">{propertyAssets.length + propertyConsumables.length}</p>
                 </div>
               </div>
 
-              {/* 3 CORE PORTFOLIO KPI CARDS */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Total Insured Asset Value
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
-                      <Armchair className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="text-2xl font-bold text-slate-900">
-                    {formatINR(kpis.totalAssetValue)}
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    Across {kpis.totalAssetsCount} registered fixed assets
-                  </p>
-                </div>
-
-                <div
-                  onClick={() => setActiveView('reorder')}
-                  className="bg-white rounded-2xl border border-slate-200 p-5 hover:border-amber-300 transition-all cursor-pointer"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Low / Out-of-Stock Consumables
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
-                      <Package className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-slate-900">
-                      {kpis.lowOrOutCount}
-                    </span>
-                    <span className="text-xs text-slate-500">items below threshold</span>
-                  </div>
-                  <p className="mt-1.5 text-xs font-semibold text-rose-600">
-                    {kpis.outOfStockCount} completely out of stock
-                  </p>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200 p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Open Damage / Repair Tickets
-                    </span>
-                    <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
-                      <Wrench className="w-4 h-4" />
-                    </div>
-                  </div>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold text-slate-900">
-                      {kpis.maintenanceIssuesCount}
-                    </span>
-                    <span className="text-xs text-slate-500">flagged assets</span>
-                  </div>
-                  <p className="mt-1.5 text-xs text-slate-500">
-                    Ready for AirCover documentation
-                  </p>
-                </div>
-              </div>
-
-              {/* ROOM-BY-ROOM HEALTH SUMMARY GRID */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-base font-bold text-slate-900">
-                    Room-by-Room Health Summary
-                  </h2>
-                  <button
-                    onClick={() => setShowAddRoomModal(true)}
-                    className="text-xs font-semibold text-[#FF385C] hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> Add Room
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {visibleRooms.map((room) => {
-                    const stats = roomStatsMap[room.id] || {
-                      assetsCount: 0,
-                      consumablesCount: 0,
-                      spotsCount: 0,
-                      totalAssetValue: 0,
-                      healthScore: 100
-                    };
-
-                    return (
-                      <div
-                        key={room.id}
-                        onClick={() => handleSelectRoomSubsection(room.id, 'all')}
-                        className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-[#FF385C] hover:shadow-sm transition-all cursor-pointer group flex flex-col justify-between"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-[#FF385C]/10 group-hover:text-[#FF385C] flex items-center justify-center transition-colors">
-                              <RoomIcon type={room.icon} className="w-4 h-4" />
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${stats.healthScore === 100
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : stats.healthScore >= 75
-                                    ? 'bg-amber-50 text-amber-800'
-                                    : 'bg-rose-50 text-rose-700'
-                                }`}
-                            >
-                              {stats.healthScore}% Ready
-                            </span>
-                          </div>
-
-                          <h3 className="font-bold text-slate-900 text-sm group-hover:text-[#FF385C] transition-colors">
-                            {room.name}
-                          </h3>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            {stats.spotsCount} Spots •{' '}
-                            <strong className="text-slate-700">
-                              {formatINR(stats.totalAssetValue)}
-                            </strong>
-                          </p>
-                        </div>
-
-                        <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-600">
-                          <span>{stats.assetsCount} Assets</span>
-                          <span>•</span>
-                          <span>{stats.consumablesCount} Consumables</span>
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#FF385C] group-hover:translate-x-0.5 transition-all" />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* URGENT RESTOCK & REPAIR QUEUES */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Urgent Consumables */}
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                      <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-                        Urgent Restock Queue
-                      </h2>
-                    </div>
-                    <button
-                      onClick={() => setActiveView('reorder')}
-                      className="text-xs font-semibold text-[#FF385C] hover:underline cursor-pointer"
-                    >
-                      Open Reorder List
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <header className="mb-3 flex items-center justify-between gap-3">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900">Consumables Below Par Level</h2>
+                    <button type="button" onClick={() => setActiveView('reorder')}
+                      className="shrink-0 text-xs sm:text-sm font-semibold text-indigo-600 hover:underline">
+                      Open Reorder List <ArrowRight className="inline h-3.5 w-3.5" />
                     </button>
-                  </div>
-
-                  <div className="divide-y divide-slate-100">
-                    {kpis.lowOrOutConsumables.length === 0 ? (
-                      <div className="p-8 text-center text-xs text-slate-500">
-                        All consumables are above reorder thresholds!
-                      </div>
-                    ) : (
-                      kpis.lowOrOutConsumables.slice(0, 5).map((item) => {
-                        const isOut = item.currentQty === 0;
-                        return (
-                          <div
-                            key={item.id}
-                            className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                                <span
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${isOut
-                                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                                      : 'bg-amber-50 text-amber-800 border border-amber-200'
-                                    }`}
-                                >
-                                  {isOut ? 'Out of Stock' : 'Low Stock'}
-                                </span>
-                                <button
-                                  onClick={() =>
-                                    handleSelectRoomSubsection(
-                                      item.roomId,
-                                      'consumables',
-                                      item.subLocation || 'ALL'
-                                    )
-                                  }
-                                  className="text-xs font-medium text-slate-600 hover:text-[#FF385C] hover:underline cursor-pointer"
-                                >
-                                  {getRoomName(item.roomId)}
-                                </button>
-                                {item.subLocation && (
-                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700">
-                                    <MapPin className="w-2.5 h-2.5" />
-                                    {item.subLocation}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-sm font-semibold text-slate-900 truncate">
-                                {item.name}
-                              </p>
-                              <p className="text-xs text-slate-500">
-                                Stock: <strong>{item.currentQty}</strong> / {item.parLevel}{' '}
-                                {item.unit}
-                              </p>
-                            </div>
-
-                            <button
-                              onClick={() => handleRestockToPar(item.id)}
-                              className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold cursor-pointer"
-                            >
-                              + Restock
-                            </button>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* Urgent Repairs */}
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                      <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-                        Damage & Maintenance Queue
-                      </h2>
-                    </div>
-                  </div>
-
-                  <div className="divide-y divide-slate-100">
-                    {kpis.maintenanceIssues.length === 0 ? (
-                      <div className="p-8 text-center text-xs text-slate-500">
-                        Zero open asset damage or repair tickets!
-                      </div>
-                    ) : (
-                      kpis.maintenanceIssues.map((asset) => (
-                        <div
-                          key={asset.id}
-                          className="p-4 flex items-center justify-between gap-3 hover:bg-slate-50/70"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                {asset.condition}
-                              </span>
-                              <button
-                                onClick={() =>
-                                  handleSelectRoomSubsection(
-                                    asset.roomId,
-                                    'assets',
-                                    asset.subLocation || 'ALL'
-                                  )
-                                }
-                                className="text-xs font-medium text-slate-600 hover:text-[#FF385C] hover:underline cursor-pointer"
-                              >
-                                {getRoomName(asset.roomId)}
-                              </button>
-                              {asset.subLocation && (
-                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700">
-                                  <MapPin className="w-2.5 h-2.5" />
-                                  {asset.subLocation}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-sm font-semibold text-slate-900 truncate">
-                              {asset.name}
-                            </p>
-                            <p className="text-xs text-slate-500 line-clamp-1">{asset.notes}</p>
-                          </div>
-
-                          <button
-                            onClick={() => setSelectedAsset(asset)}
-                            className="shrink-0 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-semibold cursor-pointer"
-                          >
-                            Resolve
+                  </header>
+                  {kpis.lowOrOutConsumables.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">All consumables are above their reorder thresholds.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {kpis.lowOrOutConsumables.slice(0, 6).map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+                          <button type="button" onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
+                            className="min-w-0 text-left">
+                            <span className="block truncate text-xs sm:text-sm font-semibold text-slate-900">{item.name}</span>
+                            <span className="mt-0.5 block truncate text-[11px] sm:text-xs text-slate-500">{getRoomName(item.roomId)} · {item.subLocation || 'General Room Area'} ({item.currentQty}/{item.parLevel} {item.unit})</span>
+                          </button>
+                          <button type="button" onClick={() => handleRestockToPar(item.id)}
+                            className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+                            Restock
                           </button>
                         </div>
-                      ))
-                    )}
-                  </div>
-                </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  <header className="mb-3 flex items-center justify-between gap-3">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900">Recent Inventory Activity</h2>
+                    <button type="button" onClick={() => setActiveView('audit')}
+                      className="shrink-0 text-xs sm:text-sm font-semibold text-indigo-600 hover:underline">
+                      View Full History <ArrowRight className="inline h-3.5 w-3.5" />
+                    </button>
+                  </header>
+                  {recentActivity.length === 0 ? (
+                    <p className="rounded-xl bg-slate-50 px-3 py-5 text-center text-xs text-slate-500">Inventory updates will appear here.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {recentActivity.map((event) => {
+                        const ageMinutes = Math.max(0, Math.floor((Date.now() - new Date(event.createdAt).getTime()) / 60000));
+                        const timestamp = ageMinutes < 1 ? 'Just now' : ageMinutes < 60 ? ageMinutes + 'm ago' : ageMinutes < 1440 ? Math.floor(ageMinutes / 60) + 'h ago' : new Date(event.createdAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+                        const eventLabels: Record<AuditEvent['type'], string> = {
+                          turnover: 'Checkout Turnover', restock: 'Restocked', stock: 'Stock Change',
+                          condition: 'Condition / Damage', spot: 'Spot Moved', added: 'Added', removed: 'Removed'
+                        };
+                        const eventColors: Record<AuditEvent['type'], string> = {
+                          turnover: 'border-violet-200 bg-violet-50 text-violet-700',
+                          restock: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+                          stock: 'border-amber-200 bg-amber-50 text-amber-800',
+                          condition: 'border-amber-200 bg-amber-50 text-amber-800',
+                          spot: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+                          added: 'border-sky-200 bg-sky-50 text-sky-700',
+                          removed: 'border-rose-200 bg-rose-50 text-rose-700'
+                        };
+                        return (
+                          <article key={event.id} className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                <span className={"rounded-full border px-2 py-0.5 text-[10px] sm:text-[11px] font-semibold " + eventColors[event.type]}>{eventLabels[event.type]}</span>
+                                <span className="truncate text-xs sm:text-sm font-semibold text-slate-900">{event.itemName}</span>
+                              </div>
+                              <time className="shrink-0 whitespace-nowrap text-[10px] sm:text-xs text-slate-400">{timestamp}</time>
+                            </div>
+                            <p className="mt-1 line-clamp-2 text-[11px] sm:text-xs text-slate-600">{event.summary}</p>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
               </div>
             </div>
           )}
