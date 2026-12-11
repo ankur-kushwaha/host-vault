@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   LayoutDashboard,
   Package,
@@ -96,7 +96,28 @@ const RoomIcon = ({ type, className = 'w-4 h-4' }: { type: string; className?: s
 // MAIN APPLICATION COMPONENT
 // ============================================================================
 
-export default function App({ initialData }: { initialData?: InventoryData }) {
+type AppProps = {
+  initialData?: InventoryData;
+  initialView?: string;
+  initialRoomId?: string;
+};
+
+const VALID_VIEWS = new Set(['overview', 'reorder', 'turnover', 'room', 'audit', 'settings']);
+
+function viewFromPath(pathname: string) {
+  const segments = pathname.split('/').filter(Boolean);
+  const view = segments[0] === 'room' ? 'room' : segments[0] || 'overview';
+  return {
+    view: VALID_VIEWS.has(view) ? view : 'overview',
+    roomId: segments[0] === 'room' ? segments[1] : undefined
+  };
+}
+
+function pathForView(view: string, roomId: string) {
+  return view === 'room' ? `/room/${encodeURIComponent(roomId)}` : `/${view}`;
+}
+
+export default function App({ initialData, initialView = 'overview', initialRoomId }: AppProps) {
   // Core Inventory State (loaded from MongoDB)
   const [properties, setProperties] = useState<Property[]>(initialData?.properties ?? []);
   const [rooms, setRooms] = useState<RoomDef[]>(initialData?.rooms ?? []);
@@ -114,10 +135,39 @@ export default function App({ initialData }: { initialData?: InventoryData }) {
     initialData?.properties[0]?.id ?? 'prop-1'
   ); // 'all' | propertyId
   // activeView: 'overview' | 'reorder' | 'turnover' | 'room'
-  const [activeView, setActiveView] = useState('overview');
+  const [activeView, setActiveView] = useState(initialView);
   const [activeRoomId, setActiveRoomId] = useState(
-    initialData?.rooms.find((r) => r.id === 'master-bed')?.id ?? initialData?.rooms[0]?.id ?? 'master-bed'
+    initialRoomId ?? initialData?.rooms.find((r) => r.id === 'master-bed')?.id ?? initialData?.rooms[0]?.id ?? 'master-bed'
   );
+  const lastSyncedPath = useRef<string | null>(null);
+
+  useEffect(() => {
+    const syncPath = () => {
+      const nextPath = pathForView(activeView, activeRoomId);
+      if (window.location.pathname === nextPath) {
+        lastSyncedPath.current = nextPath;
+        return;
+      }
+      if (lastSyncedPath.current === null) {
+        window.history.replaceState(null, '', nextPath);
+      } else {
+        window.history.pushState(null, '', nextPath);
+      }
+      lastSyncedPath.current = nextPath;
+    };
+
+    syncPath();
+  }, [activeView, activeRoomId]);
+
+  useEffect(() => {
+    const restoreFromPath = () => {
+      const route = viewFromPath(window.location.pathname);
+      setActiveView(route.view);
+      if (route.roomId) setActiveRoomId(decodeURIComponent(route.roomId));
+    };
+    window.addEventListener('popstate', restoreFromPath);
+    return () => window.removeEventListener('popstate', restoreFromPath);
+  }, []);
   // activeSubSection: 'all' | 'assets' | 'consumables'
   const [activeSubSection, setActiveSubSection] = useState('all');
   // Spot / Furniture Sub-location Filtering & Grouping State
