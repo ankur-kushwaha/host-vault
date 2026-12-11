@@ -2620,7 +2620,7 @@ function AddItemModal({
             </>
           ) : (
             <>
-              <div className="grid min-w-0 grid-cols-2 gap-3">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="min-w-0">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Brand & Model
@@ -2647,8 +2647,8 @@ function AddItemModal({
                 </div>
               </div>
 
-              <div className="grid min-w-0 grid-cols-2 gap-3">
-                <div className="min-w-0">
+              <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="min-w-0 sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Warranty Expiry
                   </label>
