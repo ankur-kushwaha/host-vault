@@ -1816,10 +1816,10 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               VIEW C: SMART REORDER LIST (DEDICATED GLOBAL VIEW)
           ================================================================= */}
           {activeView === 'reorder' && (
-            <div className="w-full space-y-5">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+            <div className="w-full space-y-3 sm:space-y-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-900">Auto-Generated Restock Order</h2>
+                  <h2 className="text-base sm:text-lg font-semibold text-slate-900">Auto-Generated Restock Order</h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                     Items currently below par level across rooms and wardrobes.
                   </p>
@@ -1828,7 +1828,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 {reorderItems.length > 0 && (
                   <button
                     onClick={handleCopyReorderList}
-                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer shrink-0"
                   >
                     {copiedReorderList ? (
                       <>
@@ -1846,9 +1846,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               </div>
 
               {reorderItems.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-                  <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto mb-3" />
-                  <h2 className="text-lg font-bold text-slate-900">All Rooms at 100% Par Level!</h2>
+                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+                  <h2 className="text-base font-bold text-slate-900">All Rooms at 100% Par Level!</h2>
                   <p className="text-sm text-slate-500 mt-1">
                     No consumables need restocking right now.
                   </p>
@@ -1859,11 +1859,11 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                     {reorderItems.map((item) => (
                       <div
                         key={item.id}
-                        className="px-4 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70"
+                        className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 hover:bg-slate-50/70"
                       >
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-slate-900 text-base">{item.name}</h3>
-                          <p className="mt-1 text-sm text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                          <h3 className="font-semibold text-slate-900 text-sm sm:text-base">{item.name}</h3>
+                          <p className="mt-0.5 text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                             <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
                               className="hover:text-indigo-700 hover:underline cursor-pointer">{getRoomName(item.roomId)}</button>
                             <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
@@ -1874,13 +1874,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                           </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3 shrink-0">
-                          <span className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-amber-50/70 px-3.5 py-2 text-sm font-semibold text-slate-800 whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+                          <span className="inline-flex items-center justify-center rounded-xl border border-amber-300 bg-amber-50/70 px-3 py-1.5 text-xs sm:text-sm font-semibold text-slate-800 whitespace-nowrap">
                             Order +{item.qtyNeeded} {item.unit} (~{formatINR(item.estimatedTotal)})
                           </span>
                           <button
                             onClick={() => handleRestockToPar(item.id)}
-                            className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
+                            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold cursor-pointer"
                           >
                             Mark Restocked
                           </button>
