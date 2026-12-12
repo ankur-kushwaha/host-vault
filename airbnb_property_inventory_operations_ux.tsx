@@ -2435,9 +2435,13 @@ function AddItemModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4"
+      onClick={onClose}
+    >
       <form
         onSubmit={handleSubmit}
+        onClick={(event) => event.stopPropagation()}
         className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
       >
         <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
