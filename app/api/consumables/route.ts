@@ -12,6 +12,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Consumable name is required' }, { status: 400 });
     }
 
+    const photoDataUrl = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
+    if (photoDataUrl && (!/^data:image\/(jpeg|png|webp);base64,/.test(photoDataUrl) || photoDataUrl.length > 900_000)) {
+      return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
+    }
+
     const db = await getDb();
     const settingsDoc = await db
       .collection<{ defaultReorderPercent?: number; defaultSupplier?: string }>('settings')
@@ -32,7 +37,8 @@ export async function POST(req: Request) {
       reorderThreshold: Math.max(1, Math.floor(parLevel * reorderPct)),
       unit: String(body.unit || 'pcs'),
       unitCost: Math.max(0, Number(body.unitCost || 0)),
-      supplier: String(body.supplier || settingsDoc?.defaultSupplier || 'Blinkit / Local Vendor')
+      supplier: String(body.supplier || settingsDoc?.defaultSupplier || 'Blinkit / Local Vendor'),
+      ...(photoDataUrl ? { photoDataUrl } : {})
     };
 
     await db.collection('consumables').insertOne({

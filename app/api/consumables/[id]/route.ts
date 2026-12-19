@@ -31,6 +31,11 @@ export async function PATCH(
     const nextSpot = typeof body.subLocation === 'string'
       ? body.subLocation.trim() || 'General Room Area'
       : existing.subLocation;
+    const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
+    if (incomingPhoto && (!/^data:image\/(jpeg|png|webp);base64,/.test(incomingPhoto) || incomingPhoto.length > 900_000)) {
+      return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
+    }
+    const nextPhotoDataUrl = incomingPhoto || (body.removePhoto ? undefined : existing.photoDataUrl);
     const updates: Partial<ConsumableItem> = {
       currentQty: nextQty,
       parLevel: nextParLevel,
@@ -39,9 +44,13 @@ export async function PATCH(
       category: typeof body.category === 'string' ? body.category : existing.category,
       roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
       unit: typeof body.unit === 'string' ? body.unit.trim() || existing.unit : existing.unit,
-      unitCost: typeof body.unitCost === 'number' ? Math.max(0, body.unitCost) : existing.unitCost
+      unitCost: typeof body.unitCost === 'number' ? Math.max(0, body.unitCost) : existing.unitCost,
+      ...(nextPhotoDataUrl ? { photoDataUrl: nextPhotoDataUrl } : {})
     };
-    await col.updateOne({ id }, { $set: updates });
+    await col.updateOne({ id }, {
+      $set: updates,
+      ...(body.removePhoto ? { $unset: { photoDataUrl: '' } } : {})
+    });
 
     if (nextQty !== existing.currentQty) {
       await recordAuditEvent(db, {
@@ -61,7 +70,7 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ ...existing, ...updates });
+    return NextResponse.json({ ...existing, ...updates, photoDataUrl: nextPhotoDataUrl });
   } catch (error) {
     console.error('PATCH /api/consumables/[id] failed:', error);
     return NextResponse.json(

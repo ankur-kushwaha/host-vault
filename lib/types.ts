@@ -28,6 +28,8 @@ export interface ConsumableItem {
   unit: string;
   unitCost: number;
   supplier: string;
+  photoDataUrl?: string;
+  removePhoto?: boolean;
 }
 
 export interface AssetItem {
@@ -44,6 +46,8 @@ export interface AssetItem {
   condition: string;
   notes: string;
   repairEstimate: number;
+  photoDataUrl?: string;
+  removePhoto?: boolean;
 }
 
 export interface AppSettings {
@@ -130,6 +134,7 @@ export interface AddItemPayload {
   serialId?: string;
   condition?: string;
   notes?: string;
+  photoDataUrl?: string;
 }
 
 export interface InventoryData {

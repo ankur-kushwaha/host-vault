@@ -18,6 +18,11 @@ export async function PATCH(
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
 
+    const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
+    if (incomingPhoto && (!/^data:image\/(jpeg|png|webp);base64,/.test(incomingPhoto) || incomingPhoto.length > 900_000)) {
+      return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
+    }
+    const nextPhotoDataUrl = incomingPhoto || (body.removePhoto ? undefined : existing.photoDataUrl);
     const updates: Partial<AssetItem> = {
       name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
       brandModel: typeof body.brandModel === 'string' ? body.brandModel : existing.brandModel,
@@ -35,10 +40,14 @@ export async function PATCH(
       repairEstimate:
         typeof body.repairEstimate === 'number'
           ? Math.max(0, body.repairEstimate)
-          : existing.repairEstimate
+          : existing.repairEstimate,
+      ...(nextPhotoDataUrl ? { photoDataUrl: nextPhotoDataUrl } : {})
     };
 
-    await col.updateOne({ id }, { $set: updates });
+    await col.updateOne({ id }, {
+      $set: updates,
+      ...(body.removePhoto ? { $unset: { photoDataUrl: '' } } : {})
+    });
 
     if (existing.condition !== updates.condition) {
       await recordAuditEvent(db, {
@@ -59,7 +68,7 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ ...existing, ...updates });
+    return NextResponse.json({ ...existing, ...updates, photoDataUrl: nextPhotoDataUrl });
   } catch (error) {
     console.error('PATCH /api/assets/[id] failed:', error);
     return NextResponse.json(

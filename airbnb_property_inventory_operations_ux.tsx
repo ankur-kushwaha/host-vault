@@ -69,6 +69,55 @@ const formatINR = (amount: number) => {
   }).format(amount);
 };
 
+async function compressItemPhoto(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Could not read image'));
+    });
+    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Could not process this photo.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const compressed = canvas.toDataURL('image/jpeg', 0.72);
+    if (compressed.length > 900_000) throw new Error('Photo is too large after compression. Choose a smaller image.');
+    return compressed;
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
+
+function ItemPhotoField({ value, onChange }: { value?: string; onChange: (photo?: string) => void }) {
+  const [error, setError] = useState('');
+  return (
+    <div>
+      <label className="block text-xs font-semibold text-slate-700 mb-1">Item Photo</label>
+      <input type="file" accept="image/*" capture="environment"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          setError('');
+          if (!file) return;
+          try { onChange(await compressItemPhoto(file)); }
+          catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not process this photo.'); }
+        }}
+        className="block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold" />
+      <p className="mt-1 text-[11px] text-slate-500">Stored with the item.</p>
+      {error && <p role="alert" className="mt-1 text-xs text-rose-600">{error}</p>}
+      {value && <div className="mt-2 flex items-start gap-2">
+        <img src={value} alt="Item" className="h-24 w-24 rounded-lg border border-slate-200 object-cover" />
+        <button type="button" onClick={() => { onChange(undefined); setError(''); }} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700">Remove photo</button>
+      </div>}
+    </div>
+  );
+}
+
 const getConsumableStatus = (item: ConsumableItem): 'Out of Stock' | 'Low Stock' | 'Healthy' => {
   if (item.currentQty === 0) return 'Out of Stock';
   if (item.currentQty <= item.reorderThreshold) return 'Low Stock';
@@ -566,7 +615,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           roomId: updatedAsset.roomId,
           subLocation: updatedAsset.subLocation,
           notes: updatedAsset.notes,
-          repairEstimate: updatedAsset.repairEstimate
+          repairEstimate: updatedAsset.repairEstimate,
+          photoDataUrl: updatedAsset.photoDataUrl,
+          removePhoto: updatedAsset.removePhoto
         })
       });
       if (!res.ok) throw new Error('Asset update failed');
@@ -902,8 +953,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           </div>
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(asset.propertyId)}</p>}
-        <h3 className="mt-2 font-bold text-slate-900 text-[13px] leading-snug">{asset.name}</h3>
-        <p className="mt-1 text-xs text-slate-500 truncate">{asset.brandModel} · Tag: {asset.serialId} · {formatINR(asset.purchaseCost)}</p>
+        <div className="mt-2 flex items-center gap-3">
+          {asset.photoDataUrl && <img src={asset.photoDataUrl} alt={asset.name} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-900 text-[13px] leading-snug">{asset.name}</h3>
+            <p className="mt-1 text-xs text-slate-500 truncate">{asset.brandModel} · Tag: {asset.serialId} · {formatINR(asset.purchaseCost)}</p>
+          </div>
+        </div>
         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
           <select aria-label={`Location for ${asset.name}`} value={asset.subLocation}
@@ -962,8 +1018,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           </div>
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(item.propertyId)}</p>}
-        <h3 className="mt-2 font-bold text-slate-900 text-[13px] leading-snug">{item.name}</h3>
-        <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
+        <div className="mt-2 flex items-center gap-3">
+          {item.photoDataUrl && <img src={item.photoDataUrl} alt={item.name} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-900 text-[13px] leading-snug">{item.name}</h3>
+            <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
+          </div>
+        </div>
         <div className="mt-4 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
           <select aria-label={`Location for ${item.name}`} value={item.subLocation}
@@ -2054,6 +2115,8 @@ function ConsumableDetailModal({
   const [parLevel, setParLevel] = useState(item.parLevel);
   const [unit, setUnit] = useState(item.unit);
   const [unitCost, setUnitCost] = useState(item.unitCost);
+  const [photoDataUrl, setPhotoDataUrl] = useState(item.photoDataUrl);
+  const [removePhoto, setRemovePhoto] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2062,7 +2125,8 @@ function ConsumableDetailModal({
       name: name.trim(), category, roomId,
       subLocation: subLocation.trim() || 'General Room Area',
       currentQty: Math.max(0, currentQty), parLevel: Math.max(1, parLevel),
-      unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost)
+      unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
+      photoDataUrl, removePhoto
     });
   };
 
@@ -2084,6 +2148,10 @@ function ConsumableDetailModal({
             <label className="block text-xs font-semibold text-slate-700 mb-1">Item Name</label>
             <input autoFocus required value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           </div>
+          <ItemPhotoField value={photoDataUrl} onChange={(photo) => {
+            setPhotoDataUrl(photo);
+            setRemovePhoto(!photo && Boolean(item.photoDataUrl));
+          }} />
           <div className="grid grid-cols-2 gap-3">
             <label className="text-xs font-semibold text-slate-700">Category
               <select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
@@ -2149,6 +2217,8 @@ function AssetDetailModal({
   const [serialId, setSerialId] = useState(asset.serialId);
   const [notes, setNotes] = useState(asset.notes);
   const [repairEstimate, setRepairEstimate] = useState(asset.repairEstimate || 0);
+  const [photoDataUrl, setPhotoDataUrl] = useState(asset.photoDataUrl);
+  const [removePhoto, setRemovePhoto] = useState(false);
 
   const suggestedSpots = ROOM_SPOT_SUGGESTIONS[roomId] || ROOM_SPOT_SUGGESTIONS.default;
 
@@ -2172,7 +2242,8 @@ function AssetDetailModal({
       roomId,
       subLocation: subLocation.trim() || 'General Room Area',
       notes,
-      repairEstimate: Number(repairEstimate)
+      repairEstimate: Number(repairEstimate),
+      photoDataUrl, removePhoto
     });
   };
 
@@ -2217,6 +2288,10 @@ function AssetDetailModal({
               <input type="date" value={warrantyExpiry} onChange={(e) => setWarrantyExpiry(e.target.value)} className="mt-1 block min-w-0 max-w-full w-full box-border rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
             </label>
           </div>
+          <ItemPhotoField value={photoDataUrl} onChange={(photo) => {
+            setPhotoDataUrl(photo);
+            setRemovePhoto(!photo && Boolean(asset.photoDataUrl));
+          }} />
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -2378,6 +2453,7 @@ function AddItemModal({
     (ROOM_SPOT_SUGGESTIONS[defaultRoomId || 'master-bed'] || ROOM_SPOT_SUGGESTIONS.default)[0]
   );
   const [name, setName] = useState('');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
 
   // Consumable Fields
   const [category, setCategory] = useState(CONSUMABLE_CATEGORIES[0]);
@@ -2412,6 +2488,7 @@ function AddItemModal({
         roomId,
         subLocation,
         name,
+        photoDataUrl,
         category,
         currentQty,
         parLevel,
@@ -2424,6 +2501,7 @@ function AddItemModal({
         roomId,
         subLocation,
         name,
+        photoDataUrl,
         brandModel,
         purchaseDate,
         purchaseCost,
@@ -2555,6 +2633,8 @@ function AddItemModal({
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-[#FF385C]"
             />
           </div>
+
+          <ItemPhotoField value={photoDataUrl} onChange={setPhotoDataUrl} />
 
           {itemType === 'consumable' ? (
             <>
