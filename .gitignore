@@ -30,6 +30,11 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# Generated local inference weights
+/public/models/*.onnx
+/yolo26m.pt
 
 # vercel
 .vercel

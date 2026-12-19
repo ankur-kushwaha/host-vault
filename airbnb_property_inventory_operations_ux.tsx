@@ -42,6 +42,7 @@ import {
 import SettingsView from '@/components/SettingsView';
 import AuditHistoryView from '@/components/AuditHistoryView';
 import { CONSUMABLE_CATEGORIES, ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
+import { identifyObjectsWithYolo26m, type YoloSuggestion } from '@/lib/yolo26m-client';
 import type {
   AddItemPayload,
   AddModalConfig,
@@ -67,6 +68,26 @@ const formatINR = (amount: number) => {
     currency: 'INR',
     maximumFractionDigits: 0
   }).format(amount);
+};
+
+const YOLO_CONSUMABLE_CATEGORY: Record<string, string> = {
+  toothbrush: 'Bathroom & Toiletries',
+  toilet: 'Bathroom & Toiletries',
+  'hair drier': 'Bathroom & Toiletries',
+  bed: 'Linens & Bedding',
+  bowl: 'Kitchen & Pantry',
+  cup: 'Kitchen & Pantry',
+  fork: 'Kitchen & Pantry',
+  knife: 'Kitchen & Pantry',
+  spoon: 'Kitchen & Pantry',
+  'dining table': 'Kitchen & Pantry',
+  microwave: 'Kitchen & Pantry',
+  oven: 'Kitchen & Pantry',
+  toaster: 'Kitchen & Pantry',
+  refrigerator: 'Kitchen & Pantry',
+  sink: 'Kitchen & Pantry',
+  umbrella: 'Outdoor & Utility',
+  'potted plant': 'Outdoor & Utility'
 };
 
 async function compressItemPhoto(file: File): Promise<string> {
@@ -2454,6 +2475,11 @@ function AddItemModal({
   );
   const [name, setName] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
+  const [isIdentifying, setIsIdentifying] = useState(false);
+  const [yoloSuggestions, setYoloSuggestions] = useState<YoloSuggestion[]>([]);
+  const [yoloMessage, setYoloMessage] = useState('');
+  const [yoloDevice, setYoloDevice] = useState('');
+  const yoloEnabled = process.env.NEXT_PUBLIC_ENABLE_YOLO26M === 'true';
 
   // Consumable Fields
   const [category, setCategory] = useState(CONSUMABLE_CATEGORIES[0]);
@@ -2477,6 +2503,35 @@ function AddItemModal({
     setRoomId(nextRoomId);
     const nextSpots = ROOM_SPOT_SUGGESTIONS[nextRoomId] || ROOM_SPOT_SUGGESTIONS.default;
     setSubLocation(nextSpots[0]);
+  };
+
+  const handleIdentifyPhoto = async () => {
+    if (!photoDataUrl || !yoloEnabled) return;
+    setIsIdentifying(true);
+    setYoloSuggestions([]);
+    setYoloMessage('Loading YOLO26m and analyzing the photo on this device…');
+    try {
+      const result = await identifyObjectsWithYolo26m(photoDataUrl);
+      setYoloSuggestions(result.suggestions);
+      setYoloDevice(result.device);
+      setYoloMessage(result.suggestions.length
+        ? `Found ${result.suggestions.length} object suggestion${result.suggestions.length === 1 ? '' : 's'} in ${Math.round(result.inferenceMs)} ms.`
+        : 'No familiar household object was detected. You can enter the item manually.');
+    } catch (error) {
+      setYoloMessage(error instanceof Error ? error.message : 'Could not load YOLO26m.');
+    } finally {
+      setIsIdentifying(false);
+    }
+  };
+
+  const applyYoloSuggestion = (suggestion: YoloSuggestion) => {
+    const suggestedName = suggestion.label.replace(/\b\w/g, (character) => character.toUpperCase());
+    setName(suggestedName);
+    const suggestedCategory = YOLO_CONSUMABLE_CATEGORY[suggestion.label.toLowerCase()];
+    if (itemType === 'consumable' && suggestedCategory) setCategory(suggestedCategory);
+    setYoloMessage(suggestedCategory && itemType === 'consumable'
+      ? `Applied “${suggestedName}” and “${suggestedCategory}”. Review before saving.`
+      : `Applied “${suggestedName}”. YOLO26m did not provide a reliable category for this label.`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -2634,7 +2689,28 @@ function AddItemModal({
             />
           </div>
 
-          <ItemPhotoField value={photoDataUrl} onChange={setPhotoDataUrl} />
+          <ItemPhotoField value={photoDataUrl} onChange={(photo) => {
+            setPhotoDataUrl(photo);
+            setYoloSuggestions([]);
+            setYoloMessage('');
+          }} />
+          {yoloEnabled && <div className="space-y-2">
+            <button type="button" disabled={!photoDataUrl || isIdentifying} onClick={handleIdentifyPhoto}
+              className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-50">
+              {isIdentifying ? 'Analyzing with YOLO26m…' : 'Try YOLO26m: suggest name & category'}
+            </button>
+            {yoloMessage && <p className="text-xs text-slate-500" role="status">{yoloMessage}{yoloDevice ? ` Browser device: ${yoloDevice}.` : ''}</p>}
+            {yoloSuggestions.length > 0 && <div className="flex flex-wrap gap-2">
+              {yoloSuggestions.map((suggestion, index) => {
+                const suggestedCategory = YOLO_CONSUMABLE_CATEGORY[suggestion.label.toLowerCase()];
+                return <button type="button" key={`${suggestion.label}-${index}`} onClick={() => applyYoloSuggestion(suggestion)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
+                  <span className="font-semibold">{suggestion.label}</span> · {Math.round(suggestion.confidence * 100)}%
+                  {itemType === 'consumable' && suggestedCategory && <span className="block text-[10px] text-slate-500">{suggestedCategory}</span>}
+                </button>;
+              })}
+            </div>}
+          </div>}
 
           {itemType === 'consumable' ? (
             <>
