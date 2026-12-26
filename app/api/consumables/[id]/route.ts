@@ -43,6 +43,7 @@ export async function PATCH(
       name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
       category: typeof body.category === 'string' ? body.category : existing.category,
       roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
+      ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
       unit: typeof body.unit === 'string' ? body.unit.trim() || existing.unit : existing.unit,
       unitCost: typeof body.unitCost === 'number' ? Math.max(0, body.unitCost) : existing.unitCost,
       ...(nextPhotoDataUrl ? { photoDataUrl: nextPhotoDataUrl } : {})

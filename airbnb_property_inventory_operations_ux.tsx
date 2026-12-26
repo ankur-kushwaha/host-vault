@@ -2138,14 +2138,16 @@ function ConsumableDetailModal({
   const [unitCost, setUnitCost] = useState(item.unitCost);
   const [photoDataUrl, setPhotoDataUrl] = useState(item.photoDataUrl);
   const [removePhoto, setRemovePhoto] = useState(false);
+  const [placements, setPlacements] = useState(() => item.placements?.length ? item.placements : [{ roomId: item.roomId, subLocation: item.subLocation, currentQty: item.currentQty }]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
       ...item,
-      name: name.trim(), category, roomId,
-      subLocation: subLocation.trim() || 'General Room Area',
-      currentQty: Math.max(0, currentQty), parLevel: Math.max(1, parLevel),
+      name: name.trim(), category, roomId: placements[0]?.roomId || roomId,
+      subLocation: placements[0]?.subLocation || subLocation.trim() || 'General Room Area',
+      placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
+      currentQty: placements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0), parLevel: Math.max(1, parLevel),
       unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
       photoDataUrl, removePhoto
     });
@@ -2188,6 +2190,15 @@ function ConsumableDetailModal({
           <label className="block text-xs font-semibold text-slate-700">Spot / Furniture
             <input value={subLocation} onChange={(e) => setSubLocation(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
           </label>
+          <section className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2">
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room quantities</h4><p className="text-[11px] text-slate-500">Track this item in several rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || roomId, subLocation: 'General Room Area', currentQty: 0 }])} className="rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800">+ Add room</button></div>
+            {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-[1fr_1fr_5rem_auto] gap-2 items-end">
+              <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+              <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
+              <label className="text-[11px] font-semibold text-slate-600">Count<input type="number" min="0" value={placement.currentQty} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, currentQty: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
+              <button type="button" aria-label="Remove room" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mb-0.5 rounded-lg px-2 py-2 text-slate-500 hover:bg-white disabled:opacity-30"><X className="h-4 w-4" /></button>
+            </div>)}
+          </section>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="text-xs font-semibold text-slate-700">Current Qty
               <input type="number" min="0" value={currentQty} onChange={(e) => setCurrentQty(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
@@ -2227,6 +2238,7 @@ function AssetDetailModal({
   onClose: () => void;
   onSave: (updatedAsset: AssetItem) => void;
 }) {
+  const [placements, setPlacements] = useState(() => asset.placements?.length ? asset.placements : [{ roomId: asset.roomId, subLocation: asset.subLocation, condition: asset.condition, quantity: 1 }]);
   const [condition, setCondition] = useState(asset.condition);
   const [roomId, setRoomId] = useState(asset.roomId);
   const [subLocation, setSubLocation] = useState(asset.subLocation || 'General Room Area');
@@ -2259,9 +2271,10 @@ function AssetDetailModal({
       purchaseCost: Math.max(0, purchaseCost),
       warrantyExpiry,
       serialId,
-      condition,
-      roomId,
-      subLocation: subLocation.trim() || 'General Room Area',
+      condition: placements[0]?.condition || condition,
+      roomId: placements[0]?.roomId || roomId,
+      subLocation: placements[0]?.subLocation || subLocation.trim() || 'General Room Area',
+      placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', quantity: Math.max(1, Number(placement.quantity) || 1) })),
       notes,
       repairEstimate: Number(repairEstimate),
       photoDataUrl, removePhoto
@@ -2340,6 +2353,15 @@ function AssetDetailModal({
           </div>
 
           {/* Room & Spot / Furniture Placement */}
+          <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Set quantity and condition for each room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || roomId, subLocation: 'General Room Area', condition: 'Good', quantity: 1 }])} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
+            {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-2 gap-2 rounded-lg bg-white p-2 sm:grid-cols-4">
+              <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+              <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
+              <label className="text-[11px] font-semibold text-slate-600">Qty<input type="number" min="1" value={placement.quantity} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, quantity: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
+              <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, condition: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select><button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mt-1 text-[11px] text-rose-700 disabled:opacity-30">Remove placement</button></label>
+            </div>)}
+          </section>
           <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200/70 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -2496,6 +2518,30 @@ function AddItemModal({
   const [condition, setCondition] = useState('Excellent');
   const [notes, setNotes] = useState('');
 
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('stockstay-add-item-defaults');
+      if (!raw) return;
+      const saved = JSON.parse(raw) as Record<string, unknown>;
+      if (typeof saved.itemType === 'string' && (saved.itemType === 'asset' || saved.itemType === 'consumable')) setItemType(saved.itemType);
+      if (typeof saved.propertyId === 'string' && properties.some((property) => property.id === saved.propertyId)) setPropertyId(saved.propertyId);
+      if (typeof saved.roomId === 'string' && rooms.some((room) => room.id === saved.roomId)) setRoomId(saved.roomId);
+      if (typeof saved.subLocation === 'string') setSubLocation(saved.subLocation);
+      if (typeof saved.category === 'string') setCategory(saved.category);
+      if (typeof saved.currentQty === 'number') setCurrentQty(saved.currentQty);
+      if (typeof saved.parLevel === 'number') setParLevel(saved.parLevel);
+      if (typeof saved.unit === 'string') setUnit(saved.unit);
+      if (typeof saved.unitCost === 'number') setUnitCost(saved.unitCost);
+      if (typeof saved.brandModel === 'string') setBrandModel(saved.brandModel);
+      if (typeof saved.purchaseCost === 'number') setPurchaseCost(saved.purchaseCost);
+      if (typeof saved.warrantyExpiry === 'string') setWarrantyExpiry(saved.warrantyExpiry);
+      if (typeof saved.condition === 'string') setCondition(saved.condition);
+      if (typeof saved.notes === 'string') setNotes(saved.notes);
+    } catch {
+      sessionStorage.removeItem('stockstay-add-item-defaults');
+    }
+  }, [properties, rooms]);
+
   const availableRooms = rooms.filter((r) => r.properties.includes(propertyId));
   const suggestedSpots = ROOM_SPOT_SUGGESTIONS[roomId] || ROOM_SPOT_SUGGESTIONS.default;
 
@@ -2537,6 +2583,12 @@ function AddItemModal({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    try {
+      sessionStorage.setItem('stockstay-add-item-defaults', JSON.stringify({
+        itemType, propertyId, roomId, subLocation, category, currentQty, parLevel, unit, unitCost,
+        brandModel, purchaseCost, warrantyExpiry, condition, notes
+      }));
+    } catch { /* The dialog still works if browser storage is unavailable. */ }
     if (itemType === 'consumable') {
       onAdd('consumable', {
         propertyId,

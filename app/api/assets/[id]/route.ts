@@ -32,6 +32,7 @@ export async function PATCH(
       serialId: typeof body.serialId === 'string' ? body.serialId : existing.serialId,
       condition: typeof body.condition === 'string' ? body.condition : existing.condition,
       roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
+      ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
       subLocation:
         typeof body.subLocation === 'string'
           ? body.subLocation.trim() || 'General Room Area'

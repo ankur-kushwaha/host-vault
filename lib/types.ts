@@ -30,6 +30,7 @@ export interface ConsumableItem {
   supplier: string;
   photoDataUrl?: string;
   removePhoto?: boolean;
+  placements?: { roomId: string; subLocation: string; currentQty: number }[];
 }
 
 export interface AssetItem {
@@ -48,6 +49,7 @@ export interface AssetItem {
   repairEstimate: number;
   photoDataUrl?: string;
   removePhoto?: boolean;
+  placements?: { roomId: string; subLocation: string; condition: string; quantity: number }[];
 }
 
 export interface AppSettings {
