@@ -48,10 +48,11 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
 
     if (body.copyConsumables) {
       const col = db.collection<ConsumableItem & { createdAt?: number }>('consumables');
-      const [sourceItems, destinationItems] = await Promise.all([
+      const [sourceItems, fetchedDestinationItems] = await Promise.all([
         col.find({ propertyId: sourcePropertyId }, { projection: { _id: 0 } }).toArray(),
         col.find({ propertyId: targetPropertyId }, { projection: { _id: 0 } }).toArray()
       ]);
+      const destinationItems: (ConsumableItem & { createdAt?: number })[] = fetchedDestinationItems;
       for (const item of sourceItems) {
         const placements = (item.placements?.length ? item.placements : [{ roomId: item.roomId, subLocation: item.subLocation, currentQty: item.currentQty }])
           .map((placement) => ({ ...placement, roomId: mapRoom(placement.roomId) }))
