@@ -16,7 +16,8 @@ import {
   MapPin,
   Calendar,
   UserCheck,
-  Save
+  Save,
+  Copy
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -50,6 +51,8 @@ interface SettingsViewProps {
   }) => Promise<void>;
   onUpdateProperty: (id: string, updates: Partial<Property>) => Promise<void>;
   onDeleteProperty: (id: string) => Promise<void>;
+  onAddRoom: (name: string, properties: string[]) => Promise<void>;
+  onCopyInventory: (sourceId: string, options: { targetPropertyId: string; copyAssets: boolean; copyConsumables: boolean; roomMap: Record<string, string>; duplicateMode: 'separate' | 'merge' | 'skip' }) => Promise<{ added: number; merged: number; skipped: number }>;
   onUpdateRoom: (id: string, updates: Partial<RoomDef>) => Promise<void>;
   onDeleteRoom: (id: string) => Promise<void>;
   onUpdateSettings: (updates: Partial<AppSettings>) => Promise<void>;
@@ -65,6 +68,8 @@ export default function SettingsView({
   onAddProperty,
   onUpdateProperty,
   onDeleteProperty,
+  onAddRoom,
+  onCopyInventory,
   onUpdateRoom,
   onDeleteRoom,
   onUpdateSettings,
@@ -91,11 +96,24 @@ export default function SettingsView({
 
   // Delete Property Confirm State
   const [confirmDeletePropId, setConfirmDeletePropId] = useState<string | null>(null);
+  const [copySourceId, setCopySourceId] = useState<string | null>(null);
+  const [copyTargetId, setCopyTargetId] = useState('');
+  const [copyAssets, setCopyAssets] = useState(true);
+  const [copyConsumables, setCopyConsumables] = useState(true);
+  const [duplicateMode, setDuplicateMode] = useState<'separate' | 'merge' | 'skip'>('separate');
+  const [roomMap, setRoomMap] = useState<Record<string, string>>({});
+  const [copyingInventory, setCopyingInventory] = useState(false);
+  const [copyError, setCopyError] = useState('');
 
   // Edit Room State
   const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
   const [editRoomName, setEditRoomName] = useState('');
   const [confirmDeleteRoomId, setConfirmDeleteRoomId] = useState<string | null>(null);
+  const [showNewRoomForm, setShowNewRoomForm] = useState(false);
+  const [newRoomName, setNewRoomName] = useState('');
+  const [newRoomProperties, setNewRoomProperties] = useState<string[]>([]);
+  const [savingRoom, setSavingRoom] = useState(false);
+  const [newRoomError, setNewRoomError] = useState('');
 
   // Operations Settings Form State
   const [settingsForm, setSettingsForm] = useState<AppSettings>(settings);
@@ -104,6 +122,15 @@ export default function SettingsView({
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    if (!copySourceId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !copyingInventory) setCopySourceId(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [copySourceId, copyingInventory]);
 
   // Reset DB Confirm State
   const [confirmReset, setConfirmReset] = useState(false);
@@ -139,6 +166,34 @@ export default function SettingsView({
     setEditingPropId(prop.id);
     setEditPropForm({ ...prop });
     setConfirmDeletePropId(null);
+  };
+
+  const startCopyInventory = (sourceId: string) => {
+    const target = properties.find((property) => property.id !== sourceId);
+    if (!target) return;
+    setCopySourceId(sourceId);
+    setCopyTargetId(target.id);
+    setCopyAssets(true);
+    setCopyConsumables(true);
+    setCopyError('');
+    setDuplicateMode('separate');
+    const sourceRoomIds = [...new Set([...assets.filter((item) => item.propertyId === sourceId).flatMap((item) => item.placements?.map((placement) => placement.roomId) ?? [item.roomId]), ...consumables.filter((item) => item.propertyId === sourceId).flatMap((item) => item.placements?.map((placement) => placement.roomId) ?? [item.roomId])])];
+    const targetRooms = rooms.filter((room) => room.properties.includes(target.id));
+    setRoomMap(Object.fromEntries(sourceRoomIds.map((id) => [id, targetRooms.some((room) => room.id === id) ? id : targetRooms[0]?.id || ''])));
+  };
+
+  const submitCopyInventory = async () => {
+    if (!copySourceId || !copyTargetId || (!copyAssets && !copyConsumables)) return;
+    setCopyingInventory(true);
+    try {
+      const result = await onCopyInventory(copySourceId, { targetPropertyId: copyTargetId, copyAssets, copyConsumables, roomMap, duplicateMode });
+      setCopySourceId(null);
+      window.alert(`Inventory copy complete: ${result.added} added, ${result.merged} merged, ${result.skipped} skipped.`);
+    } catch (error) {
+      setCopyError(error instanceof Error ? error.message : 'Inventory copy failed.');
+    } finally {
+      setCopyingInventory(false);
+    }
   };
 
   const handleSavePropertyEdit = async (e: React.FormEvent, id: string) => {
@@ -557,6 +612,7 @@ export default function SettingsView({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
+                          {properties.length > 1 && <button type="button" onClick={() => startCopyInventory(prop.id)} className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer" title="Copy inventory to another property"><Copy className="w-3.5 h-3.5" /></button>}
                           <button
                             type="button"
                             onClick={() => startEditProperty(prop)}
@@ -641,14 +697,53 @@ export default function SettingsView({
       ===================================================================== */}
       {activeSubTab === 'rooms' && (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-          <div className="px-5 py-4 border-b border-slate-200">
+          <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
             <h2 className="text-base font-bold text-slate-900">
               Room Directory & Property Mapping ({rooms.length})
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               Rename rooms or control which properties include each room in their navigation tree.
             </p>
+            </div>
+            <button type="button" onClick={() => { setShowNewRoomForm((show) => !show); setNewRoomName(''); setNewRoomError(''); setNewRoomProperties(properties.map((property) => property.id)); }} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700 cursor-pointer">
+              <Plus className="h-3.5 w-3.5" /> Add room
+            </button>
           </div>
+
+          {showNewRoomForm && (
+            <form className="border-b border-slate-200 bg-slate-50 px-5 py-4 space-y-3" onSubmit={async (event) => {
+              event.preventDefault();
+              const name = newRoomName.trim();
+              if (!name || newRoomProperties.length === 0) return;
+              setSavingRoom(true);
+              setNewRoomError('');
+              try {
+                await onAddRoom(name, newRoomProperties);
+                setShowNewRoomForm(false);
+                setNewRoomName('');
+              } catch (error) {
+                setNewRoomError(error instanceof Error ? error.message : 'Failed to add room.');
+              } finally {
+                setSavingRoom(false);
+              }
+            }}>
+              <label className="block text-xs font-semibold text-slate-700">Room name
+                <input autoFocus value={newRoomName} onChange={(event) => setNewRoomName(event.target.value)} placeholder="e.g. Laundry Room" className="mt-1 block w-full max-w-md rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+              </label>
+              <fieldset>
+                <legend className="mb-1.5 text-xs font-semibold text-slate-700">Add to properties</legend>
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {properties.map((property) => <label key={property.id} className="inline-flex items-center gap-1.5 text-xs text-slate-600"><input type="checkbox" checked={newRoomProperties.includes(property.id)} onChange={(event) => setNewRoomProperties((current) => event.target.checked ? [...current, property.id] : current.filter((id) => id !== property.id))} className="accent-[#FF385C]" />{property.shortName}</label>)}
+                </div>
+              </fieldset>
+              {newRoomError && <p role="alert" className="text-xs text-rose-600">{newRoomError}</p>}
+              <div className="flex gap-2">
+                <button type="submit" disabled={savingRoom || !newRoomName.trim() || newRoomProperties.length === 0} className="rounded-lg bg-[#FF385C] px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer">{savingRoom ? 'Adding…' : 'Add room'}</button>
+                <button type="button" onClick={() => setShowNewRoomForm(false)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 cursor-pointer">Cancel</button>
+              </div>
+            </form>
+          )}
 
           <div className="divide-y divide-slate-100">
             {rooms.map((room) => {
@@ -988,6 +1083,28 @@ export default function SettingsView({
           </div>
         </div>
       )}
+
+      {copySourceId && (() => {
+        const source = properties.find((property) => property.id === copySourceId);
+        const targetRooms = rooms.filter((room) => room.properties.includes(copyTargetId));
+        const sourceRooms = rooms.filter((room) => room.properties.includes(copySourceId));
+        const sourceAssets = assets.filter((item) => item.propertyId === copySourceId);
+        const sourceConsumables = consumables.filter((item) => item.propertyId === copySourceId);
+        return <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-4" onClick={() => !copyingInventory && setCopySourceId(null)}>
+          <section role="dialog" aria-modal="true" aria-labelledby="copy-inventory-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            <header className="flex items-center justify-between border-b border-slate-200 px-5 py-4"><div><h2 id="copy-inventory-title" className="text-base font-bold text-slate-900">Copy inventory</h2><p className="mt-0.5 text-xs text-slate-500">Copy from {source?.name}. The source stays unchanged.</p></div><button type="button" disabled={copyingInventory} onClick={() => setCopySourceId(null)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X className="h-4 w-4" /></button></header>
+            <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5">
+              <label className="block text-xs font-semibold text-slate-700">Destination property<select value={copyTargetId} onChange={(event) => { const id = event.target.value; setCopyTargetId(id); const destRooms = rooms.filter((room) => room.properties.includes(id)); setRoomMap(Object.fromEntries(sourceRooms.map((room) => [room.id, destRooms.some((candidate) => candidate.id === room.id) ? room.id : destRooms[0]?.id || '']))); }} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm">{properties.filter((property) => property.id !== copySourceId).map((property) => <option key={property.id} value={property.id}>{property.name}</option>)}</select></label>
+              <fieldset className="space-y-2"><legend className="mb-2 text-xs font-semibold text-slate-700">Items to copy</legend><label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={copyConsumables} onChange={(event) => setCopyConsumables(event.target.checked)} />Consumables <span className="text-xs text-slate-500">({sourceConsumables.length})</span></label><label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={copyAssets} onChange={(event) => setCopyAssets(event.target.checked)} />Fixed assets <span className="text-xs text-slate-500">({sourceAssets.length})</span></label></fieldset>
+              <div><h3 className="mb-2 text-xs font-semibold text-slate-700">Room mapping</h3>{sourceRooms.length === 0 ? <p className="text-xs text-slate-500">No rooms are assigned to this property.</p> : <div className="space-y-2">{sourceRooms.map((room) => <label key={room.id} className="grid grid-cols-2 items-center gap-3 text-xs text-slate-600"><span>{room.name}</span><select value={roomMap[room.id] || ''} onChange={(event) => setRoomMap((current) => ({ ...current, [room.id]: event.target.value }))} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"><option value="">Skip this room</option>{targetRooms.map((targetRoom) => <option key={targetRoom.id} value={targetRoom.id}>{targetRoom.name}</option>)}</select></label>)}</div>}</div>
+              <label className="block text-xs font-semibold text-slate-700">If an item with the same name exists<select value={duplicateMode} onChange={(event) => setDuplicateMode(event.target.value as 'separate' | 'merge' | 'skip')} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"><option value="separate">Add as a separate item</option><option value="merge">Merge consumable quantities; keep assets separate</option><option value="skip">Skip matching items</option></select></label>
+              <p className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">{copyConsumables ? sourceConsumables.length : 0} consumables and {copyAssets ? sourceAssets.length : 0} assets are available to copy. Unmapped room placements will be skipped.</p>
+              {copyError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs text-rose-700">{copyError}</p>}
+            </div>
+            <footer className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-4"><button type="button" disabled={copyingInventory} onClick={() => setCopySourceId(null)} className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700">Cancel</button><button type="button" disabled={copyingInventory || (!copyAssets && !copyConsumables) || !targetRooms.length} onClick={submitCopyInventory} className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{copyingInventory ? 'Copying…' : 'Copy inventory'}</button></footer>
+          </section>
+        </div>;
+      })()}
     </div>
   );
 }
