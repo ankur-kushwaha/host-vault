@@ -1408,21 +1408,27 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 const expanded = expandedInventoryGroups.includes(group.id);
                 return (
                   <div key={group.id} className="rounded-xl overflow-hidden">
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      onClick={() => setExpandedInventoryGroups((prev) => expanded ? prev.filter((id) => id !== group.id) : [...prev, group.id])}
-                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800/80 transition-colors cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        {expanded ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
-                        <Icon className="w-3.5 h-3.5 text-indigo-400" />
+                    <div className={`w-full flex items-center justify-between rounded-xl text-xs font-semibold transition-colors ${activeView === 'room' && activeRoomId === 'all' && activeSubSection === group.subsection ? 'bg-indigo-600 text-white' : 'text-slate-200 hover:bg-slate-800/80'}`}>
+                      <button type="button" onClick={() => handleSelectAllInventory(group.subsection)} className="flex flex-1 min-w-0 items-center gap-2 px-2.5 py-2 text-left cursor-pointer">
+                        <Icon className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
                         <span className="truncate">{group.label}</span>
-                      </span>
+                      </button>
                       <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-400">{count}</span>
-                    </button>
+                      <button
+                        type="button"
+                        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.label} by room`}
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedInventoryGroups((prev) => expanded ? prev.filter((id) => id !== group.id) : [...prev, group.id])}
+                        className="mr-2 p-1 text-slate-500 hover:text-slate-200 cursor-pointer"
+                      >
+                        {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                     {expanded && <div className="mt-1 ml-4 pl-2.5 border-l-2 border-slate-700 space-y-0.5 pb-1">
-                      {visibleRooms.map((room) => {
+                      {visibleRooms.filter((room) => {
+                        const stats = roomStatsMap[room.id];
+                        return group.id === 'assets' ? (stats?.assetsCount ?? 0) > 0 : (stats?.consumablesCount ?? 0) > 0;
+                      }).map((room) => {
                         const stats = roomStatsMap[room.id];
                         const roomCount = group.id === 'assets' ? stats?.assetsCount ?? 0 : stats?.consumablesCount ?? 0;
                         const isActive = activeView === 'room' && activeRoomId === room.id && activeSubSection === group.subsection;
