@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 import SettingsView from '@/components/SettingsView';
 import AuditHistoryView from '@/components/AuditHistoryView';
-import { CONSUMABLE_CATEGORIES, ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
+import { ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
 import { identifyObjectsWithYolo26m, type YoloSuggestion } from '@/lib/yolo26m-client';
 import type {
   AddItemPayload,
@@ -68,26 +68,6 @@ const formatINR = (amount: number) => {
     currency: 'INR',
     maximumFractionDigits: 0
   }).format(amount);
-};
-
-const YOLO_CONSUMABLE_CATEGORY: Record<string, string> = {
-  toothbrush: 'Bathroom & Toiletries',
-  toilet: 'Bathroom & Toiletries',
-  'hair drier': 'Bathroom & Toiletries',
-  bed: 'Linens & Bedding',
-  bowl: 'Kitchen & Pantry',
-  cup: 'Kitchen & Pantry',
-  fork: 'Kitchen & Pantry',
-  knife: 'Kitchen & Pantry',
-  spoon: 'Kitchen & Pantry',
-  'dining table': 'Kitchen & Pantry',
-  microwave: 'Kitchen & Pantry',
-  oven: 'Kitchen & Pantry',
-  toaster: 'Kitchen & Pantry',
-  refrigerator: 'Kitchen & Pantry',
-  sink: 'Kitchen & Pantry',
-  umbrella: 'Outdoor & Utility',
-  'potted plant': 'Outdoor & Utility'
 };
 
 async function compressItemPhoto(file: File): Promise<string> {
@@ -1025,7 +1005,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-teal-700 bg-teal-50 border border-teal-200">Consumable</span>
-            <span className="truncate text-xs text-slate-500">{item.category}</span>
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
             <button type="button" title={`View history for ${item.name}`} aria-label={`View history for ${item.name}`}
@@ -2128,26 +2107,30 @@ function ConsumableDetailModal({
   onClose: () => void;
   onSave: (updatedItem: ConsumableItem) => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const [name, setName] = useState(item.name);
-  const [category, setCategory] = useState(item.category);
   const [roomId, setRoomId] = useState(item.roomId);
   const [subLocation, setSubLocation] = useState(item.subLocation || 'General Room Area');
-  const [currentQty, setCurrentQty] = useState(item.currentQty);
   const [parLevel, setParLevel] = useState(item.parLevel);
   const [unit, setUnit] = useState(item.unit);
   const [unitCost, setUnitCost] = useState(item.unitCost);
   const [photoDataUrl, setPhotoDataUrl] = useState(item.photoDataUrl);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [placements, setPlacements] = useState(() => item.placements?.length ? item.placements : [{ roomId: item.roomId, subLocation: item.subLocation, currentQty: item.currentQty }]);
+  const currentQty = placements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
       ...item,
-      name: name.trim(), category, roomId: placements[0]?.roomId || roomId,
+      name: name.trim(), roomId: placements[0]?.roomId || roomId,
       subLocation: placements[0]?.subLocation || subLocation.trim() || 'General Room Area',
       placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
-      currentQty: placements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0), parLevel: Math.max(1, parLevel),
+      currentQty, parLevel: Math.max(1, parLevel),
       unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
       photoDataUrl, removePhoto
     });
@@ -2176,11 +2159,6 @@ function ConsumableDetailModal({
             setRemovePhoto(!photo && Boolean(item.photoDataUrl));
           }} />
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs font-semibold text-slate-700">Category
-              <select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
-                {[...new Set([...CONSUMABLE_CATEGORIES, category])].map((value) => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </label>
             <label className="text-xs font-semibold text-slate-700">Room
               <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
                 {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
@@ -2201,7 +2179,7 @@ function ConsumableDetailModal({
           </section>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <label className="text-xs font-semibold text-slate-700">Current Qty
-              <input type="number" min="0" value={currentQty} onChange={(e) => setCurrentQty(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+              <input type="number" min="0" value={currentQty} readOnly aria-readonly="true" title="Sum of quantities assigned to rooms" className="mt-1 w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-600" />
             </label>
             <label className="text-xs font-semibold text-slate-700">Par Target
               <input type="number" min="1" value={parLevel} onChange={(e) => setParLevel(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
@@ -2238,6 +2216,11 @@ function AssetDetailModal({
   onClose: () => void;
   onSave: (updatedAsset: AssetItem) => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const [placements, setPlacements] = useState(() => asset.placements?.length ? asset.placements : [{ roomId: asset.roomId, subLocation: asset.subLocation, condition: asset.condition, quantity: 1 }]);
   const [condition, setCondition] = useState(asset.condition);
   const [roomId, setRoomId] = useState(asset.roomId);
@@ -2488,6 +2471,11 @@ function AddItemModal({
   onClose: () => void;
   onAdd: (type: 'consumable' | 'asset', payload: AddItemPayload) => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const [itemType, setItemType] = useState<'consumable' | 'asset'>(defaultType || 'consumable');
   const [propertyId, setPropertyId] = useState(defaultPropertyId);
   const [roomId, setRoomId] = useState(defaultRoomId || 'master-bed');
@@ -2504,7 +2492,6 @@ function AddItemModal({
   const yoloEnabled = process.env.NEXT_PUBLIC_ENABLE_YOLO26M === 'true';
 
   // Consumable Fields
-  const [category, setCategory] = useState(CONSUMABLE_CATEGORIES[0]);
   const [currentQty, setCurrentQty] = useState(4);
   const [parLevel, setParLevel] = useState(8);
   const [unit, setUnit] = useState('pcs');
@@ -2527,7 +2514,6 @@ function AddItemModal({
       if (typeof saved.propertyId === 'string' && properties.some((property) => property.id === saved.propertyId)) setPropertyId(saved.propertyId);
       if (typeof saved.roomId === 'string' && rooms.some((room) => room.id === saved.roomId)) setRoomId(saved.roomId);
       if (typeof saved.subLocation === 'string') setSubLocation(saved.subLocation);
-      if (typeof saved.category === 'string') setCategory(saved.category);
       if (typeof saved.currentQty === 'number') setCurrentQty(saved.currentQty);
       if (typeof saved.parLevel === 'number') setParLevel(saved.parLevel);
       if (typeof saved.unit === 'string') setUnit(saved.unit);
@@ -2573,11 +2559,7 @@ function AddItemModal({
   const applyYoloSuggestion = (suggestion: YoloSuggestion) => {
     const suggestedName = suggestion.label.replace(/\b\w/g, (character) => character.toUpperCase());
     setName(suggestedName);
-    const suggestedCategory = YOLO_CONSUMABLE_CATEGORY[suggestion.label.toLowerCase()];
-    if (itemType === 'consumable' && suggestedCategory) setCategory(suggestedCategory);
-    setYoloMessage(suggestedCategory && itemType === 'consumable'
-      ? `Applied “${suggestedName}” and “${suggestedCategory}”. Review before saving.`
-      : `Applied “${suggestedName}”. YOLO26m did not provide a reliable category for this label.`);
+    setYoloMessage(`Applied “${suggestedName}”. Review before saving.`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -2585,7 +2567,7 @@ function AddItemModal({
     if (!name.trim()) return;
     try {
       sessionStorage.setItem('stockstay-add-item-defaults', JSON.stringify({
-        itemType, propertyId, roomId, subLocation, category, currentQty, parLevel, unit, unitCost,
+        itemType, propertyId, roomId, subLocation, currentQty, parLevel, unit, unitCost,
         brandModel, purchaseCost, warrantyExpiry, condition, notes
       }));
     } catch { /* The dialog still works if browser storage is unavailable. */ }
@@ -2596,7 +2578,6 @@ function AddItemModal({
         subLocation,
         name,
         photoDataUrl,
-        category,
         currentQty,
         parLevel,
         unit,
@@ -2749,16 +2730,14 @@ function AddItemModal({
           {yoloEnabled && <div className="space-y-2">
             <button type="button" disabled={!photoDataUrl || isIdentifying} onClick={handleIdentifyPhoto}
               className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-50">
-              {isIdentifying ? 'Analyzing with YOLO26m…' : 'Try YOLO26m: suggest name & category'}
+              {isIdentifying ? 'Analyzing with YOLO26m…' : 'Try YOLO26m: suggest item name'}
             </button>
             {yoloMessage && <p className="text-xs text-slate-500" role="status">{yoloMessage}{yoloDevice ? ` Browser device: ${yoloDevice}.` : ''}</p>}
             {yoloSuggestions.length > 0 && <div className="flex flex-wrap gap-2">
               {yoloSuggestions.map((suggestion, index) => {
-                const suggestedCategory = YOLO_CONSUMABLE_CATEGORY[suggestion.label.toLowerCase()];
                 return <button type="button" key={`${suggestion.label}-${index}`} onClick={() => applyYoloSuggestion(suggestion)}
                   className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
                   <span className="font-semibold">{suggestion.label}</span> · {Math.round(suggestion.confidence * 100)}%
-                  {itemType === 'consumable' && suggestedCategory && <span className="block text-[10px] text-slate-500">{suggestedCategory}</span>}
                 </button>;
               })}
             </div>}
@@ -2766,21 +2745,6 @@ function AddItemModal({
 
           {itemType === 'consumable' ? (
             <>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                >
-                  {CONSUMABLE_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -2935,6 +2899,11 @@ function AddRoomModal({
   onClose: () => void;
   onAdd: (roomName: string, iconKey: string, propScope: string) => void;
 }) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
   const [roomName, setRoomName] = useState('');
   const [iconKey, setIconKey] = useState('door');
   const [propScope, setPropScope] = useState(defaultPropertyId);
