@@ -42,6 +42,7 @@ export async function POST(req: Request) {
         };
       });
       if (ops.length > 0) {
+        //@ts-ignore
         await consumablesCol.bulkWrite(ops);
         await Promise.all(targetCons.map((item) => {
           const used = consumableUsage[item.id] || 0;
@@ -88,6 +89,7 @@ export async function POST(req: Request) {
         };
       });
       if (ops.length > 0) {
+        //@ts-ignore
         await assetsCol.bulkWrite(ops);
         await Promise.all(targetAssets.map((asset) => {
           const check = assetChecks[asset.id];

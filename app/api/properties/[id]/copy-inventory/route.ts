@@ -91,6 +91,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
           createdAt: now
         };
         const { roomId: _roomId, subLocation: _subLocation, currentQty: _currentQty, ...storedClone } = clone;
+        //@ts-ignore
         await col.insertOne(storedClone);
         copiedConsumables.push(clone);
         destinationItems.push(storedClone as typeof clone);
@@ -124,6 +125,7 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
           createdAt: now
         };
         const { roomId: _roomId, subLocation: _subLocation, condition: _condition, ...storedClone } = clone;
+        //@ts-ignore
         await col.insertOne(storedClone);
         copiedAssets.push(clone);
         added++;

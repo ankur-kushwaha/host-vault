@@ -2277,13 +2277,14 @@ function ConsumableDetailModal({
   item: ConsumableItem;
   rooms: RoomDef[];
   onClose: () => void;
-  onSave: (updatedItem: ConsumableItem) => void;
+  onSave: (updatedItem: ConsumableItem) => Promise<void>;
 }) {
+  const [isSaving, setIsSaving] = useState(false);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !isSaving) onClose(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, isSaving]);
   const [name, setName] = useState(item.name);
   const [parLevel, setParLevel] = useState(item.parLevel);
   const [unit, setUnit] = useState(item.unit);
@@ -2293,21 +2294,27 @@ function ConsumableDetailModal({
   const [placements, setPlacements] = useState(() => item.placements?.length ? item.placements : [{ roomId: item.roomId, subLocation: item.subLocation, currentQty: item.currentQty }]);
   const currentQty = placements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSave({
-      ...item,
-      name: name.trim(), roomId: placements[0]?.roomId || item.roomId,
-      subLocation: placements[0]?.subLocation || item.subLocation || 'General Room Area',
-      placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
-      currentQty, parLevel: Math.max(1, parLevel),
-      unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
-      photoDataUrl, removePhoto
-    });
+    if (isSaving || !name.trim()) return;
+    setIsSaving(true);
+    try {
+      await onSave({
+        ...item,
+        name: name.trim(), roomId: placements[0]?.roomId || item.roomId,
+        subLocation: placements[0]?.subLocation || item.subLocation || 'General Room Area',
+        placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
+        currentQty, parLevel: Math.max(1, parLevel),
+        unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
+        photoDataUrl, removePhoto
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4" onClick={() => { if (!isSaving) onClose(); }}>
       <form onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl">
         <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -2315,7 +2322,7 @@ function ConsumableDetailModal({
             <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">Consumable</span>
             <h3 className="font-bold text-slate-900 text-base">Edit {item.name}</h3>
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100" aria-label="Close edit form">
+          <button type="button" onClick={onClose} disabled={isSaving} className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 disabled:opacity-50" aria-label="Close edit form">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -2355,8 +2362,11 @@ function ConsumableDetailModal({
           </div>
         </div>
         <div className="shrink-0 px-4 sm:px-6 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5">
-          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700">Cancel</button>
-          <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Save Changes</button>
+          <button type="button" onClick={onClose} disabled={isSaving} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={isSaving} className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70 text-white text-xs font-semibold cursor-pointer">
+            {isSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
+            {isSaving ? 'Saving…' : 'Save Changes'}
+          </button>
         </div>
       </form>
     </div>
