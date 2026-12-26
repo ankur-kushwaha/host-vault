@@ -34,10 +34,8 @@ export async function POST(req: Request) {
     };
 
     const db = await getDb();
-    await db.collection('assets').insertOne({
-      ...newAsset,
-      createdAt: Date.now()
-    });
+    const { roomId: _roomId, subLocation: _subLocation, condition: _condition, ...storedAsset } = newAsset;
+    await db.collection('assets').insertOne({ ...storedAsset, placements: [{ roomId: newAsset.roomId, subLocation: newAsset.subLocation, condition: newAsset.condition, quantity: 1 }], createdAt: Date.now() });
     await recordAuditEvent(db, {
       type: 'added', propertyId: newAsset.propertyId, itemId: newAsset.id,
       itemName: newAsset.name, roomId: newAsset.roomId, spot: newAsset.subLocation,

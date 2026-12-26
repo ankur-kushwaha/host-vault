@@ -42,7 +42,6 @@ import {
 import SettingsView from '@/components/SettingsView';
 import AuditHistoryView from '@/components/AuditHistoryView';
 import { ROOM_SPOT_SUGGESTIONS } from '@/lib/constants';
-import { identifyObjectsWithYolo26m, type YoloSuggestion } from '@/lib/yolo26m-client';
 import type {
   AddItemPayload,
   AddModalConfig,
@@ -124,6 +123,29 @@ const getConsumableStatus = (item: ConsumableItem): 'Out of Stock' | 'Low Stock'
   if (item.currentQty <= item.reorderThreshold) return 'Low Stock';
   return 'Healthy';
 };
+
+const consumablePlacementRows = (item: ConsumableItem) => item.placements?.length
+  ? item.placements
+  : [{ roomId: item.roomId, subLocation: item.subLocation, currentQty: item.currentQty }];
+
+const assetPlacementRows = (item: AssetItem) => item.placements?.length
+  ? item.placements
+  : [{ roomId: item.roomId, subLocation: item.subLocation, condition: item.condition, quantity: 1 }];
+
+const consumablesForRoom = (items: ConsumableItem[], roomId: string) => items.flatMap((item) =>
+  consumablePlacementRows(item).filter((placement) => roomId === 'all' || placement.roomId === roomId).map((placement) => ({
+    ...item, roomId: placement.roomId, subLocation: placement.subLocation, currentQty: placement.currentQty,
+    activePlacementRoomId: placement.roomId
+  }))
+);
+
+const assetsForRoom = (items: AssetItem[], roomId: string) => items.flatMap((item) =>
+  assetPlacementRows(item).filter((placement) => roomId === 'all' || placement.roomId === roomId).map((placement) => ({
+    ...item, roomId: placement.roomId, subLocation: placement.subLocation, condition: placement.condition,
+    placementQuantity: Math.max(1, Number(placement.quantity) || 1),
+    activePlacementRoomId: placement.roomId
+  }))
+);
 
 const RoomIcon = ({ type, className = 'w-4 h-4' }: { type: string; className?: string }) => {
   switch (type) {
@@ -403,14 +425,15 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const roomStatsMap = useMemo(() => {
     const map: Record<string, RoomStats> = {};
     visibleRooms.forEach((room) => {
-      const rAssets = propertyAssets.filter((a) => a.roomId === room.id);
-      const rConsumables = propertyConsumables.filter((c) => c.roomId === room.id);
+      const rAssets = assetsForRoom(propertyAssets, room.id);
+      const rConsumables = consumablesForRoom(propertyConsumables, room.id);
       const lowConsumables = rConsumables.filter((c) => getConsumableStatus(c) !== 'Healthy');
       const damagedAssets = rAssets.filter(
         (a) => a.condition === 'Needs Repair' || a.condition === 'Damaged'
       );
-      const totalAssetValue = rAssets.reduce((sum, a) => sum + Number(a.purchaseCost || 0), 0);
-      const totalItems = rAssets.length + rConsumables.length;
+      const totalAssetValue = rAssets.reduce((sum, a) => sum + Number(a.purchaseCost || 0) * (a.placementQuantity || 1), 0);
+      const totalAssetUnits = rAssets.reduce((sum, asset) => sum + (asset.placementQuantity || 1), 0);
+      const totalItems = totalAssetUnits + rConsumables.length;
       const issueCount = lowConsumables.length + damagedAssets.length;
       const healthScore =
         totalItems === 0 ? 100 : Math.max(0, Math.round(((totalItems - issueCount) / totalItems) * 100));
@@ -421,7 +444,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       ]);
 
       map[room.id] = {
-        assetsCount: rAssets.length,
+        assetsCount: totalAssetUnits,
         consumablesCount: rConsumables.length,
         totalItems,
         spotsCount: uniqueSpots.size,
@@ -461,7 +484,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
   // Reorder List Items
   const reorderItems = useMemo(() => {
-    return propertyConsumables
+    return consumablesForRoom(propertyConsumables, 'all')
       .filter((item) => item.currentQty < item.parLevel)
       .map((item) => {
         const qtyNeeded = item.parLevel - item.currentQty;
@@ -525,18 +548,20 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   };
 
   // Consumable & Asset Mutations (persisted to MongoDB)
-  const handleAdjustConsumable = async (id: string, delta: number) => {
+  const handleAdjustConsumable = async (id: string, delta: number, roomId?: string) => {
     const previous = consumables;
     setConsumables((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, currentQty: Math.max(0, item.currentQty + delta) } : item
+        item.id !== id ? item : item.placements?.length && roomId
+          ? (() => { const placements = item.placements.map((placement) => placement.roomId === roomId ? { ...placement, currentQty: Math.max(0, placement.currentQty + delta) } : placement); return { ...item, placements, currentQty: placements.reduce((sum, placement) => sum + placement.currentQty, 0) }; })()
+          : { ...item, currentQty: Math.max(0, item.currentQty + delta) }
       )
     );
     try {
       const res = await fetch(`/api/consumables/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ delta })
+        body: JSON.stringify({ delta, placementRoomId: roomId })
       });
       if (!res.ok) throw new Error('Update failed');
       const updated: ConsumableItem = await res.json();
@@ -547,18 +572,23 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }
   };
 
-  const handleRestockToPar = async (id: string) => {
+  const handleRestockToPar = async (id: string, roomId?: string) => {
     const target = consumables.find((c) => c.id === id);
     if (!target) return;
     const previous = consumables;
-    setConsumables((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, currentQty: item.parLevel } : item))
-    );
+    setConsumables((prev) => prev.map((item) => {
+      if (item.id !== id) return item;
+      if (roomId && item.placements?.length) {
+        const placements = item.placements.map((placement) => placement.roomId === roomId ? { ...placement, currentQty: item.parLevel } : placement);
+        return { ...item, placements, currentQty: placements.reduce((sum, placement) => sum + placement.currentQty, 0) };
+      }
+      return { ...item, currentQty: item.parLevel };
+    }));
     try {
       const res = await fetch(`/api/consumables/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ restockToPar: true })
+        body: JSON.stringify({ restockToPar: true, placementRoomId: roomId })
       });
       if (!res.ok) throw new Error('Restock failed');
       const updated: ConsumableItem = await res.json();
@@ -572,10 +602,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
   const handleMoveConsumable = async (item: ConsumableItem, subLocation: string) => {
     const previous = consumables;
-    setConsumables((prev) => prev.map((current) => current.id === item.id ? { ...current, subLocation } : current));
+    const roomId = item.activePlacementRoomId || item.roomId;
+    const placements = consumablePlacementRows(item).map((placement) => placement.roomId === roomId ? { ...placement, subLocation } : placement);
+    setConsumables((prev) => prev.map((current) => current.id === item.id ? { ...current, placements, subLocation: placements[0]?.subLocation || subLocation } : current));
     try {
       const res = await fetch(`/api/consumables/${encodeURIComponent(item.id)}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subLocation })
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subLocation, placements, placementRoomId: roomId })
       });
       if (!res.ok) throw new Error('Location update failed');
       const updated: ConsumableItem = await res.json();
@@ -633,7 +665,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
   const handleUpdateAsset = async (updatedAsset: AssetItem) => {
     const previous = assets;
-    setAssets((prev) => prev.map((a) => (a.id === updatedAsset.id ? updatedAsset : a)));
+    const firstPlacement = updatedAsset.placements?.[0];
+    const normalizedAsset = firstPlacement ? { ...updatedAsset, roomId: firstPlacement.roomId, subLocation: firstPlacement.subLocation, condition: firstPlacement.condition } : updatedAsset;
+    setAssets((prev) => prev.map((a) => (a.id === updatedAsset.id ? normalizedAsset : a)));
     setSelectedAsset(null);
     try {
       const res = await fetch(`/api/assets/${encodeURIComponent(updatedAsset.id)}`, {
@@ -646,9 +680,10 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           purchaseCost: updatedAsset.purchaseCost,
           warrantyExpiry: updatedAsset.warrantyExpiry,
           serialId: updatedAsset.serialId,
-          condition: updatedAsset.condition,
-          roomId: updatedAsset.roomId,
-          subLocation: updatedAsset.subLocation,
+          condition: normalizedAsset.condition,
+          roomId: normalizedAsset.roomId,
+          subLocation: normalizedAsset.subLocation,
+          placements: updatedAsset.placements,
           notes: updatedAsset.notes,
           repairEstimate: updatedAsset.repairEstimate,
           photoDataUrl: updatedAsset.photoDataUrl,
@@ -891,7 +926,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const roomBaseAssets = useMemo(() => {
     if (!currentRoomObj) return [];
     if (activeSubSection === 'consumables') return [];
-    return propertyAssets.filter((a) => {
+    return assetsForRoom(propertyAssets, activeRoomId === 'all' ? 'all' : currentRoomObj.id).filter((a) => {
       const matchesRoom = activeRoomId === 'all' || a.roomId === currentRoomObj.id;
       const matchesSearch =
         !searchQuery ||
@@ -906,7 +941,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const roomBaseConsumables = useMemo(() => {
     if (!currentRoomObj) return [];
     if (activeSubSection === 'assets') return [];
-    return propertyConsumables.filter((c) => {
+    return consumablesForRoom(propertyConsumables, activeRoomId === 'all' ? 'all' : currentRoomObj.id).filter((c) => {
       const matchesRoom = activeRoomId === 'all' || c.roomId === currentRoomObj.id;
       const matchesSearch =
         !searchQuery ||
@@ -961,7 +996,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     });
 
     return Object.values(map).map((group) => {
-      const assetValue = group.assets.reduce((sum, a) => sum + Number(a.purchaseCost || 0), 0);
+      const assetValue = group.assets.reduce((sum, a) => sum + Number(a.purchaseCost || 0) * (a.placementQuantity || 1), 0);
       const lowStockCount = group.consumables.filter(
         (c) => getConsumableStatus(c) !== 'Healthy'
       ).length;
@@ -985,11 +1020,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     const spots = ROOM_SPOT_SUGGESTIONS[asset.roomId] || ROOM_SPOT_SUGGESTIONS.default;
     const locationOptions = spots.includes(asset.subLocation) ? spots : [asset.subLocation, ...spots];
     return (
-      <article key={asset.id} onClick={() => setSelectedAsset(asset)}
+      <article key={`${asset.id}-${asset.activePlacementRoomId || asset.roomId}`} onClick={() => setSelectedAsset(asset)}
         className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors cursor-pointer shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-indigo-700 bg-indigo-50 border border-indigo-200">Fixed Asset</span>
+            {(asset.placementQuantity || 1) > 1 && <span className="text-xs font-semibold text-slate-600">Qty {asset.placementQuantity}</span>}
             <span className="truncate text-xs text-slate-500">{asset.condition}</span>
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -1014,12 +1050,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
           <select aria-label={`Location for ${asset.name}`} value={asset.subLocation}
-            onChange={(e) => handleUpdateAsset({ ...asset, subLocation: e.target.value })}
+      onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === (asset.activePlacementRoomId || asset.roomId) ? { ...placement, subLocation: e.target.value } : placement), subLocation: e.target.value })}
             className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
             {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
           </select>
           <select aria-label={`Condition for ${asset.name}`} value={asset.condition}
-            onChange={(e) => handleUpdateAsset({ ...asset, condition: e.target.value })}
+            onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === (asset.activePlacementRoomId || asset.roomId) ? { ...placement, condition: e.target.value } : placement), condition: e.target.value })}
             className={`min-w-0 w-[8.5rem] rounded-lg border px-2.5 py-2 text-xs font-semibold ${asset.condition === 'Damaged' ? 'border-rose-200 bg-rose-50 text-rose-700' : asset.condition === 'Needs Repair' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
             {[...new Set(['Excellent', 'Good', 'Needs Repair', 'Damaged', asset.condition])].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
           </select>
@@ -1049,7 +1085,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }[status];
 
     return (
-      <article key={item.id} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
+      <article key={`${item.id}-${item.activePlacementRoomId || item.roomId}`} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedConsumable(item); } }}
         className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer">
         <div className="flex items-center justify-between gap-2">
@@ -1083,13 +1119,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
             {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
           </select>
           <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shrink-0">
-            <button type="button" aria-label="Decrease stock" onClick={() => handleAdjustConsumable(item.id, -1)} disabled={item.currentQty === 0}
+            <button type="button" aria-label="Decrease stock" onClick={() => handleAdjustConsumable(item.id, -1, item.activePlacementRoomId || item.roomId)} disabled={item.currentQty === 0}
               className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white disabled:opacity-40">−</button>
             <span className={`min-w-[3.5rem] text-center px-1 text-xs font-bold ${status === 'Healthy' ? 'text-slate-900' : 'text-rose-600'}`}>{item.currentQty}/{item.parLevel}</span>
-            <button type="button" aria-label="Increase stock" onClick={() => handleAdjustConsumable(item.id, 1)}
+            <button type="button" aria-label="Increase stock" onClick={() => handleAdjustConsumable(item.id, 1, item.activePlacementRoomId || item.roomId)}
               className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white">+</button>
           </div>
-          {item.currentQty < item.parLevel && <button type="button" onClick={() => handleRestockToPar(item.id)}
+          {item.currentQty < item.parLevel && <button type="button" onClick={() => handleRestockToPar(item.id, item.activePlacementRoomId || item.roomId)}
             className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Restock</button>}
         </div>
         <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -2055,7 +2091,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                   <div className="divide-y divide-slate-100">
                     {reorderItems.map((item) => (
                       <div
-                        key={item.id}
+                        key={`${item.id}-${item.activePlacementRoomId || item.roomId}`}
                         className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 hover:bg-slate-50/70"
                       >
                         <div className="min-w-0">
@@ -2076,7 +2112,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             Order +{item.qtyNeeded} {item.unit} (~{formatINR(item.estimatedTotal)})
                           </span>
                           <button
-                            onClick={() => handleRestockToPar(item.id)}
+                            onClick={() => handleRestockToPar(item.id, item.activePlacementRoomId || item.roomId)}
                             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold cursor-pointer"
                           >
                             Mark Restocked
@@ -2189,7 +2225,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       {selectedAsset && (
         <AssetDetailModal
           asset={selectedAsset}
-          rooms={visibleRooms}
+          rooms={rooms.filter((room) => room.properties.includes(selectedAsset.propertyId))}
           onClose={() => setSelectedAsset(null)}
           onSave={handleUpdateAsset}
         />
@@ -2197,7 +2233,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       {selectedConsumable && (
         <ConsumableDetailModal
           item={selectedConsumable}
-          rooms={rooms}
+          rooms={rooms.filter((room) => room.properties.includes(selectedConsumable.propertyId))}
           onClose={() => setSelectedConsumable(null)}
           onSave={handleUpdateConsumable}
         />
@@ -2249,8 +2285,6 @@ function ConsumableDetailModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
   const [name, setName] = useState(item.name);
-  const [roomId, setRoomId] = useState(item.roomId);
-  const [subLocation, setSubLocation] = useState(item.subLocation || 'General Room Area');
   const [parLevel, setParLevel] = useState(item.parLevel);
   const [unit, setUnit] = useState(item.unit);
   const [unitCost, setUnitCost] = useState(item.unitCost);
@@ -2263,8 +2297,8 @@ function ConsumableDetailModal({
     e.preventDefault();
     onSave({
       ...item,
-      name: name.trim(), roomId: placements[0]?.roomId || roomId,
-      subLocation: placements[0]?.subLocation || subLocation.trim() || 'General Room Area',
+      name: name.trim(), roomId: placements[0]?.roomId || item.roomId,
+      subLocation: placements[0]?.subLocation || item.subLocation || 'General Room Area',
       placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
       currentQty, parLevel: Math.max(1, parLevel),
       unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
@@ -2294,18 +2328,8 @@ function ConsumableDetailModal({
             setPhotoDataUrl(photo);
             setRemovePhoto(!photo && Boolean(item.photoDataUrl));
           }} />
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs font-semibold text-slate-700">Room
-              <select value={roomId} onChange={(e) => setRoomId(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal">
-                {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
-              </select>
-            </label>
-          </div>
-          <label className="block text-xs font-semibold text-slate-700">Spot / Furniture
-            <input value={subLocation} onChange={(e) => setSubLocation(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
-          </label>
           <section className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2">
-            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room quantities</h4><p className="text-[11px] text-slate-500">Track this item in several rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || roomId, subLocation: 'General Room Area', currentQty: 0 }])} className="rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800">+ Add room</button></div>
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room quantities</h4><p className="text-[11px] text-slate-500">Track this item in several rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || item.roomId, subLocation: 'General Room Area', currentQty: 0 }])} className="rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800">+ Add room</button></div>
             {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-[1fr_1fr_5rem_auto] gap-2 items-end">
               <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
               <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
@@ -2446,34 +2470,9 @@ function AssetDetailModal({
             setRemovePhoto(!photo && Boolean(asset.photoDataUrl));
           }} />
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Condition Status
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((status) => (
-                <button
-                  type="button"
-                  key={status}
-                  onClick={() => setCondition(status)}
-                  className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${condition === status
-                    ? status === 'Excellent' || status === 'Good'
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : status === 'Needs Repair'
-                        ? 'bg-amber-500 text-white border-amber-500'
-                        : 'bg-rose-600 text-white border-rose-600'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                    }`}
-                >
-                  {status}
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* Room & Spot / Furniture Placement */}
           <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Set quantity and condition for each room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || roomId, subLocation: 'General Room Area', condition: 'Good', quantity: 1 }])} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Set quantity and condition for each room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || asset.roomId, subLocation: 'General Room Area', condition: 'Good', quantity: 1 }])} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
             {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-2 gap-2 rounded-lg bg-white p-2 sm:grid-cols-4">
               <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
               <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
@@ -2481,61 +2480,6 @@ function AssetDetailModal({
               <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, condition: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select><button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mt-1 text-[11px] text-rose-700 disabled:opacity-30">Remove placement</button></label>
             </div>)}
           </section>
-          <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-200/70 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Assigned Room
-                </label>
-                <select
-                  value={roomId}
-                  onChange={(e) => handleRoomChange(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800"
-                >
-                  {rooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-indigo-900 mb-1">
-                  Spot / Furniture Zone
-                </label>
-                <input
-                  type="text"
-                  value={subLocation}
-                  onChange={(e) => setSubLocation(e.target.value)}
-                  placeholder="e.g., Sliding Wardrobe"
-                  className="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-indigo-600"
-                />
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-indigo-700/80 mb-1.5">
-                Quick Spot Chips:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {suggestedSpots.map((spot) => (
-                  <button
-                    type="button"
-                    key={spot}
-                    onClick={() => setSubLocation(spot)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${subLocation === spot
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
-                      }`}
-                  >
-                    {spot}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Inspection & Damage Log (AirCover Claim Ready)
@@ -2548,7 +2492,7 @@ function AssetDetailModal({
             />
           </div>
 
-          {(condition === 'Needs Repair' || condition === 'Damaged') && (
+          {placements.some((placement) => placement.condition === 'Needs Repair' || placement.condition === 'Damaged') && (
             <div>
               <label className="block text-xs font-semibold text-rose-700 mb-1.5">
                 Estimated Repair / Replacement Cost (₹ INR)
@@ -2621,15 +2565,10 @@ function AddItemModal({
   );
   const [name, setName] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
-  const [isIdentifying, setIsIdentifying] = useState(false);
-  const [yoloSuggestions, setYoloSuggestions] = useState<YoloSuggestion[]>([]);
-  const [yoloMessage, setYoloMessage] = useState('');
-  const [yoloDevice, setYoloDevice] = useState('');
-  const yoloEnabled = process.env.NEXT_PUBLIC_ENABLE_YOLO26M === 'true';
 
   // Consumable Fields
-  const [currentQty, setCurrentQty] = useState(4);
-  const [parLevel, setParLevel] = useState(8);
+  const [currentQty, setCurrentQty] = useState(1);
+  const [parLevel, setParLevel] = useState(1);
   const [unit, setUnit] = useState('pcs');
   const [unitCost, setUnitCost] = useState(250);
 
@@ -2650,8 +2589,6 @@ function AddItemModal({
       if (typeof saved.propertyId === 'string' && properties.some((property) => property.id === saved.propertyId)) setPropertyId(saved.propertyId);
       if (typeof saved.roomId === 'string' && rooms.some((room) => room.id === saved.roomId)) setRoomId(saved.roomId);
       if (typeof saved.subLocation === 'string') setSubLocation(saved.subLocation);
-      if (typeof saved.currentQty === 'number') setCurrentQty(saved.currentQty);
-      if (typeof saved.parLevel === 'number') setParLevel(saved.parLevel);
       if (typeof saved.unit === 'string') setUnit(saved.unit);
       if (typeof saved.unitCost === 'number') setUnitCost(saved.unitCost);
       if (typeof saved.brandModel === 'string') setBrandModel(saved.brandModel);
@@ -2671,31 +2608,6 @@ function AddItemModal({
     setRoomId(nextRoomId);
     const nextSpots = ROOM_SPOT_SUGGESTIONS[nextRoomId] || ROOM_SPOT_SUGGESTIONS.default;
     setSubLocation(nextSpots[0]);
-  };
-
-  const handleIdentifyPhoto = async () => {
-    if (!photoDataUrl || !yoloEnabled) return;
-    setIsIdentifying(true);
-    setYoloSuggestions([]);
-    setYoloMessage('Loading YOLO26m and analyzing the photo on this device…');
-    try {
-      const result = await identifyObjectsWithYolo26m(photoDataUrl);
-      setYoloSuggestions(result.suggestions);
-      setYoloDevice(result.device);
-      setYoloMessage(result.suggestions.length
-        ? `Found ${result.suggestions.length} object suggestion${result.suggestions.length === 1 ? '' : 's'} in ${Math.round(result.inferenceMs)} ms.`
-        : 'No familiar household object was detected. You can enter the item manually.');
-    } catch (error) {
-      setYoloMessage(error instanceof Error ? error.message : 'Could not load YOLO26m.');
-    } finally {
-      setIsIdentifying(false);
-    }
-  };
-
-  const applyYoloSuggestion = (suggestion: YoloSuggestion) => {
-    const suggestedName = suggestion.label.replace(/\b\w/g, (character) => character.toUpperCase());
-    setName(suggestedName);
-    setYoloMessage(`Applied “${suggestedName}”. Review before saving.`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -2781,6 +2693,21 @@ function AddItemModal({
             </button>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Item Name</label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={itemType === 'consumable' ? 'e.g., Extra Microfiber Duvet Cover' : 'e.g., Dyson V8 Cordless Vacuum'}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-[#FF385C]"
+            />
+          </div>
+          <ItemPhotoField value={photoDataUrl} onChange={(photo) => {
+            setPhotoDataUrl(photo);
+          }} />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Property</label>
@@ -2842,43 +2769,6 @@ function AddItemModal({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Item Name</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={
-                itemType === 'consumable'
-                  ? 'e.g., Extra Microfiber Duvet Cover'
-                  : 'e.g., Dyson V8 Cordless Vacuum'
-              }
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:border-[#FF385C]"
-            />
-          </div>
-
-          <ItemPhotoField value={photoDataUrl} onChange={(photo) => {
-            setPhotoDataUrl(photo);
-            setYoloSuggestions([]);
-            setYoloMessage('');
-          }} />
-          {yoloEnabled && <div className="space-y-2">
-            <button type="button" disabled={!photoDataUrl || isIdentifying} onClick={handleIdentifyPhoto}
-              className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-800 disabled:cursor-not-allowed disabled:opacity-50">
-              {isIdentifying ? 'Analyzing with YOLO26m…' : 'Try YOLO26m: suggest item name'}
-            </button>
-            {yoloMessage && <p className="text-xs text-slate-500" role="status">{yoloMessage}{yoloDevice ? ` Browser device: ${yoloDevice}.` : ''}</p>}
-            {yoloSuggestions.length > 0 && <div className="flex flex-wrap gap-2">
-              {yoloSuggestions.map((suggestion, index) => {
-                return <button type="button" key={`${suggestion.label}-${index}`} onClick={() => applyYoloSuggestion(suggestion)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs text-slate-700 hover:border-indigo-300 hover:bg-indigo-50">
-                  <span className="font-semibold">{suggestion.label}</span> · {Math.round(suggestion.confidence * 100)}%
-                </button>;
-              })}
-            </div>}
-          </div>}
-
           {itemType === 'consumable' ? (
             <>
               <div className="grid grid-cols-3 gap-3">
@@ -2890,6 +2780,7 @@ function AddItemModal({
                     type="number"
                     min="0"
                     value={currentQty}
+                    onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => setCurrentQty(Number(e.target.value))}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
@@ -2902,6 +2793,7 @@ function AddItemModal({
                     type="number"
                     min="1"
                     value={parLevel}
+                    onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => setParLevel(Number(e.target.value))}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
@@ -3176,8 +3068,8 @@ function TurnoverInspectionView({
   onExit: () => void;
 }) {
   const currentRoom = rooms[step] || rooms[0];
-  const roomAssets = assets.filter((a) => a.roomId === currentRoom?.id);
-  const roomConsumables = consumables.filter((c) => c.roomId === currentRoom?.id);
+  const roomAssets = assetsForRoom(assets, currentRoom?.id || '');
+  const roomConsumables = consumablesForRoom(consumables, currentRoom?.id || '');
   const currentProp = properties.find((p) => p.id === propertyId);
 
   // Group current room's assets & consumables by subLocation (Spot / Furniture Zone)

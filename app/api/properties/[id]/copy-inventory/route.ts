@@ -70,9 +70,9 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
             else oldPlacements.push({ ...placement });
           }
           const nextQty = oldPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
-          const updates = { placements: oldPlacements, currentQty: nextQty };
-          await col.updateOne({ id: matching.id }, { $set: updates });
-          const saved = { ...matching, ...updates };
+          const updates = { placements: oldPlacements };
+          await col.updateOne({ id: matching.id }, { $set: updates, $unset: { roomId: '', subLocation: '', currentQty: '' } });
+          const saved = { ...matching, ...updates, roomId: oldPlacements[0]?.roomId || '', subLocation: oldPlacements[0]?.subLocation || 'General Room Area', currentQty: nextQty };
           copiedConsumables.push(saved);
           const index = destinationItems.findIndex((candidate) => candidate.id === matching.id);
           if (index >= 0) destinationItems[index] = saved;
@@ -90,9 +90,10 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
           ...(item.photoDataUrl ? { photoDataUrl: item.photoDataUrl } : {}),
           createdAt: now
         };
-        await col.insertOne(clone);
+        const { roomId: _roomId, subLocation: _subLocation, currentQty: _currentQty, ...storedClone } = clone;
+        await col.insertOne(storedClone);
         copiedConsumables.push(clone);
-        destinationItems.push(clone);
+        destinationItems.push(storedClone as typeof clone);
         added++;
       }
     }
@@ -122,7 +123,8 @@ export async function POST(req: Request, context: { params: Promise<{ id: string
           placements,
           createdAt: now
         };
-        await col.insertOne(clone);
+        const { roomId: _roomId, subLocation: _subLocation, condition: _condition, ...storedClone } = clone;
+        await col.insertOne(storedClone);
         copiedAssets.push(clone);
         added++;
       }

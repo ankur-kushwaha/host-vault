@@ -36,8 +36,8 @@ export async function GET(req: Request) {
       : { auditLogged: { $ne: true } };
     const turnovers = await db.collection('turnovers').find(turnoverFilter)
       .sort({ completedAt: -1 }).limit(250).toArray();
-    const allConsumables = await db.collection('consumables').find({}, { projection: { _id: 0 } }).toArray();
-    const allAssets = await db.collection('assets').find({}, { projection: { _id: 0 } }).toArray();
+    const allConsumables = (await db.collection('consumables').find({}, { projection: { _id: 0 } }).toArray()).map((item) => ({ ...item, roomId: item.placements?.[0]?.roomId || item.roomId || '', subLocation: item.placements?.[0]?.subLocation || item.subLocation || '' }));
+    const allAssets = (await db.collection('assets').find({}, { projection: { _id: 0 } }).toArray()).map((item) => ({ ...item, roomId: item.placements?.[0]?.roomId || item.roomId || '', subLocation: item.placements?.[0]?.subLocation || item.subLocation || '' }));
     const consumableById = new Map(allConsumables.map((item) => [item.id, item]));
     const assetById = new Map(allAssets.map((item) => [item.id, item]));
     const historical: AuditEvent[] = [];

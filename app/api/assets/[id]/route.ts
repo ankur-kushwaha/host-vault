@@ -17,6 +17,10 @@ export async function PATCH(
     if (!existing) {
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
+    const existingPlacements = existing.placements?.length ? existing.placements : [{ roomId: existing.roomId, subLocation: existing.subLocation || 'General Room Area', condition: existing.condition || 'Good', quantity: 1 }];
+    const nextPlacements = Array.isArray(body.placements) ? body.placements as NonNullable<AssetItem['placements']> : existingPlacements;
+    const firstPlacement = nextPlacements[0];
+    const previousCondition = existingPlacements[0]?.condition || 'Good';
 
     const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
     if (incomingPhoto && (!/^data:image\/(jpeg|png|webp);base64,/.test(incomingPhoto) || incomingPhoto.length > 900_000)) {
@@ -30,13 +34,10 @@ export async function PATCH(
       purchaseCost: typeof body.purchaseCost === 'number' ? Math.max(0, body.purchaseCost) : existing.purchaseCost,
       warrantyExpiry: typeof body.warrantyExpiry === 'string' ? body.warrantyExpiry : existing.warrantyExpiry,
       serialId: typeof body.serialId === 'string' ? body.serialId : existing.serialId,
-      condition: typeof body.condition === 'string' ? body.condition : existing.condition,
-      roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
-      ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
-      subLocation:
-        typeof body.subLocation === 'string'
-          ? body.subLocation.trim() || 'General Room Area'
-          : existing.subLocation,
+      condition: firstPlacement?.condition || (typeof body.condition === 'string' ? body.condition : previousCondition),
+      roomId: firstPlacement?.roomId || existing.roomId,
+      placements: nextPlacements,
+      subLocation: firstPlacement?.subLocation || existing.subLocation || 'General Room Area',
       notes: typeof body.notes === 'string' ? body.notes : existing.notes,
       repairEstimate:
         typeof body.repairEstimate === 'number'
@@ -45,27 +46,25 @@ export async function PATCH(
       ...(nextPhotoDataUrl ? { photoDataUrl: nextPhotoDataUrl } : {})
     };
 
-    await col.updateOne({ id }, {
-      $set: updates,
-      ...(body.removePhoto ? { $unset: { photoDataUrl: '' } } : {})
-    });
+    const { condition: _condition, roomId: _roomId, subLocation: _subLocation, activePlacementRoomId: _activePlacementRoomId, ...storedUpdates } = updates;
+    await col.updateOne({ id }, { $set: storedUpdates, $unset: { condition: '', roomId: '', subLocation: '', activePlacementRoomId: '', ...(body.removePhoto ? { photoDataUrl: '' } : {}) } });
 
-    if (existing.condition !== updates.condition) {
+    if (previousCondition !== updates.condition) {
       await recordAuditEvent(db, {
         type: 'condition', propertyId: existing.propertyId, itemId: existing.id,
         itemName: existing.name, roomId: updates.roomId || existing.roomId,
         spot: updates.subLocation || existing.subLocation,
         summary: `Condition updated to ${updates.condition}${updates.notes !== existing.notes ? ` (${updates.notes})` : ''}`,
-        before: existing.condition, after: updates.condition, actor: 'Host / Inspector'
+        before: previousCondition, after: updates.condition, actor: 'Host / Inspector'
       });
     }
-    if (existing.roomId !== updates.roomId || existing.subLocation !== updates.subLocation) {
+    if (existingPlacements[0]?.roomId !== updates.roomId || existingPlacements[0]?.subLocation !== updates.subLocation) {
       await recordAuditEvent(db, {
         type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
         itemName: existing.name, roomId: updates.roomId || existing.roomId,
         spot: updates.subLocation || existing.subLocation,
-        summary: `Moved from ${existing.subLocation} to ${updates.subLocation}`,
-        before: existing.subLocation, after: updates.subLocation, actor: 'Host / Admin'
+        summary: `Moved from ${existingPlacements[0]?.subLocation} to ${updates.subLocation}`,
+        before: existingPlacements[0]?.subLocation, after: updates.subLocation, actor: 'Host / Admin'
       });
     }
 
@@ -95,8 +94,8 @@ export async function DELETE(
     }
     await recordAuditEvent(db, {
       type: 'removed', propertyId: existing.propertyId, itemId: existing.id,
-      itemName: existing.name, roomId: existing.roomId, spot: existing.subLocation,
-      summary: 'Fixed asset removed from inventory', before: existing.condition,
+      itemName: existing.name, roomId: existing.placements?.[0]?.roomId || existing.roomId || '', spot: existing.placements?.[0]?.subLocation || existing.subLocation || '',
+      summary: 'Fixed asset removed from inventory', before: existing.placements?.[0]?.condition || existing.condition,
       actor: 'Host / Admin'
     });
     return NextResponse.json({ deleted: true, id });

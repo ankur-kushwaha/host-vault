@@ -27,11 +27,17 @@ export async function POST(req: Request) {
 
       const ops = targetCons.map((con) => {
         const used = consumableUsage[con.id] || 0;
-        const nextQty = Math.max(0, con.currentQty - used);
+        const placements = con.placements?.length ? con.placements : [{ roomId: con.roomId, subLocation: con.subLocation || 'General Room Area', currentQty: con.currentQty || 0 }];
+        let remaining = used;
+        const nextPlacements = placements.map((placement) => {
+          const consumed = Math.min(Math.max(0, placement.currentQty), remaining);
+          remaining -= consumed;
+          return { ...placement, currentQty: Math.max(0, placement.currentQty - consumed) };
+        });
         return {
           updateOne: {
             filter: { id: con.id, propertyId },
-            update: { $set: { currentQty: nextQty } }
+            update: { $set: { placements: nextPlacements }, $unset: { currentQty: '', roomId: '', subLocation: '' } }
           }
         };
       });
@@ -39,10 +45,13 @@ export async function POST(req: Request) {
         await consumablesCol.bulkWrite(ops);
         await Promise.all(targetCons.map((item) => {
           const used = consumableUsage[item.id] || 0;
-          const nextQty = Math.max(0, item.currentQty - used);
+          const currentQty = item.placements?.reduce((sum, placement) => sum + placement.currentQty, 0) ?? item.currentQty ?? 0;
+          const nextQty = Math.max(0, currentQty - used);
+          const roomId = item.placements?.[0]?.roomId || item.roomId || '';
+          const spot = item.placements?.[0]?.subLocation || item.subLocation || '';
           return used > 0 ? recordAuditEvent(db, {
             type: 'turnover', propertyId: item.propertyId, itemId: item.id,
-            itemName: item.name, roomId: item.roomId, spot: item.subLocation,
+            itemName: item.name, roomId, spot,
             summary: `Deducted ${used} ${item.unit} after guest checkout turnover`,
             before: `${item.currentQty} ${item.unit}`, after: `${nextQty} ${item.unit}`, actor: 'Housekeeping Staff'
           }) : Promise.resolve();
@@ -66,18 +75,15 @@ export async function POST(req: Request) {
 
       const ops = targetAssets.map((asset) => {
         const check = assetChecks[asset.id];
+        const placements = asset.placements?.length ? asset.placements : [{ roomId: asset.roomId, subLocation: asset.subLocation || '', condition: asset.condition || 'Good', quantity: 1 }];
+        const nextPlacements = placements.map((placement) => ({ ...placement, condition: 'Needs Repair' }));
         const nextNotes = check?.note
-          ? `[Checkout Flag • ${asset.subLocation}] ${check.note}`
-          : `[Checkout Flag • ${asset.subLocation}] Flagged during guest turnover inspection.`;
+          ? `[Checkout Flag] ${check.note}`
+          : '[Checkout Flag] Flagged during guest turnover inspection.';
         return {
           updateOne: {
             filter: { id: asset.id, propertyId },
-            update: {
-              $set: {
-                condition: 'Needs Repair',
-                notes: nextNotes
-              }
-            }
+            update: { $set: { placements: nextPlacements, notes: nextNotes }, $unset: { condition: '', roomId: '', subLocation: '' } }
           }
         };
       });
@@ -88,7 +94,7 @@ export async function POST(req: Request) {
           if (check?.status !== 'Flagged') return Promise.resolve();
           return recordAuditEvent(db, {
             type: 'condition', propertyId: asset.propertyId, itemId: asset.id,
-            itemName: asset.name, roomId: asset.roomId, spot: asset.subLocation,
+            itemName: asset.name, roomId: asset.placements?.[0]?.roomId || asset.roomId || '', spot: asset.placements?.[0]?.subLocation || asset.subLocation || '',
             summary: `Condition updated to Needs Repair${check.note ? ` (${check.note})` : ''}`,
             before: asset.condition, after: 'Needs Repair', actor: 'Housekeeping Staff'
           });
@@ -110,10 +116,12 @@ export async function POST(req: Request) {
       completedAt: new Date().toISOString()
     });
 
-    const [updatedConsumables, updatedAssets] = await Promise.all([
+    const [rawConsumables, rawAssets] = await Promise.all([
       consumablesCol.find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
       assetsCol.find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
     ]);
+    const updatedConsumables = rawConsumables.map((item) => ({ ...item, roomId: item.placements?.[0]?.roomId || '', subLocation: item.placements?.[0]?.subLocation || 'General Room Area', currentQty: item.placements?.reduce((sum, placement) => sum + placement.currentQty, 0) || 0 }));
+    const updatedAssets = rawAssets.map((item) => ({ ...item, roomId: item.placements?.[0]?.roomId || '', subLocation: item.placements?.[0]?.subLocation || 'General Room Area', condition: item.placements?.[0]?.condition || 'Good' }));
 
     return NextResponse.json({
       consumables: updatedConsumables,

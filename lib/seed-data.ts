@@ -677,6 +677,7 @@ export async function resetDatabaseToDefaults(db: Db): Promise<InventoryData> {
     db.collection('consumables').deleteMany({}),
     db.collection('assets').deleteMany({}),
     db.collection('settings').deleteMany({}),
+    db.collection('schema_migrations').deleteMany({ id: 'inventory-room-placements-v1' }),
   ]);
   seedPromise = null;
   return getInventoryFromDb(db);
@@ -684,6 +685,26 @@ export async function resetDatabaseToDefaults(db: Db): Promise<InventoryData> {
 
 export async function getInventoryFromDb(db: Db): Promise<InventoryData> {
   await ensureSeeded(db);
+
+  const migrations = db.collection('schema_migrations');
+  const migrationId = 'inventory-room-placements-v1';
+  if (!(await migrations.findOne({ id: migrationId }))) {
+    const consumablesCol = db.collection<ConsumableItem & { _id?: unknown }>('consumables');
+    const assetsCol = db.collection<AssetItem & { _id?: unknown }>('assets');
+    const [legacyConsumables, legacyAssets] = await Promise.all([
+      consumablesCol.find({ placements: { $exists: false } }).toArray(),
+      assetsCol.find({ placements: { $exists: false } }).toArray()
+    ]);
+    await Promise.all([
+      ...legacyConsumables.map((item) => consumablesCol.updateOne({ id: item.id }, { $set: { placements: [{ roomId: item.roomId, subLocation: item.subLocation || 'General Room Area', currentQty: Math.max(0, Number(item.currentQty) || 0) }] } })),
+      ...legacyAssets.map((item) => assetsCol.updateOne({ id: item.id }, { $set: { placements: [{ roomId: item.roomId, subLocation: item.subLocation || 'General Room Area', condition: item.condition || 'Good', quantity: 1 }] } }))
+    ]);
+    await Promise.all([
+      consumablesCol.updateMany({}, { $unset: { roomId: '', subLocation: '', currentQty: '', activePlacementRoomId: '' } }),
+      assetsCol.updateMany({}, { $unset: { roomId: '', subLocation: '', condition: '', activePlacementRoomId: '' } })
+    ]);
+    await migrations.insertOne({ id: migrationId, completedAt: new Date().toISOString() }).catch(() => undefined);
+  }
 
   const [properties, rooms, consumables, assets, settingsDoc] = await Promise.all([
     db.collection<Property>('properties').find({}, { projection: { _id: 0 } }).toArray(),
@@ -693,11 +714,19 @@ export async function getInventoryFromDb(db: Db): Promise<InventoryData> {
     db.collection<AppSettings>('settings').findOne({ id: 'app-settings' }, { projection: { _id: 0 } }),
   ]);
 
+  const consumableViews = consumables.map((item) => {
+    const firstPlacement = item.placements?.[0];
+    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation || 'General Room Area', currentQty: item.placements?.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0) || 0 };
+  });
+  const assetViews = assets.map((item) => {
+    const firstPlacement = item.placements?.[0];
+    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation || 'General Room Area', condition: firstPlacement?.condition || 'Good' };
+  });
   return {
     properties,
     rooms,
-    consumables,
-    assets,
+    consumables: consumableViews,
+    assets: assetViews,
     settings: settingsDoc ?? { ...DEFAULT_SETTINGS },
   };
 }

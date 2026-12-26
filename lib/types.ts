@@ -31,6 +31,7 @@ export interface ConsumableItem {
   photoDataUrl?: string;
   removePhoto?: boolean;
   placements?: { roomId: string; subLocation: string; currentQty: number }[];
+  activePlacementRoomId?: string;
 }
 
 export interface AssetItem {
@@ -50,6 +51,8 @@ export interface AssetItem {
   photoDataUrl?: string;
   removePhoto?: boolean;
   placements?: { roomId: string; subLocation: string; condition: string; quantity: number }[];
+  activePlacementRoomId?: string;
+  placementQuantity?: number;
 }
 
 export interface AppSettings {

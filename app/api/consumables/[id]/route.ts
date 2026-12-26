@@ -18,56 +18,64 @@ export async function PATCH(
       return NextResponse.json({ error: 'Consumable not found' }, { status: 404 });
     }
 
-    let nextQty = existing.currentQty;
     const nextParLevel = typeof body.parLevel === 'number' ? Math.max(1, body.parLevel) : existing.parLevel;
-    if (body.restockToPar) {
-      nextQty = nextParLevel;
-    } else if (typeof body.delta === 'number') {
-      nextQty = Math.max(0, existing.currentQty + body.delta);
-    } else if (typeof body.currentQty === 'number') {
-      nextQty = Math.max(0, body.currentQty);
-    }
+    const placementRoomId = typeof body.placementRoomId === 'string' ? body.placementRoomId : '';
+    const originalPlacements = existing.placements || [{ roomId: existing.roomId, subLocation: existing.subLocation || 'General Room Area', currentQty: existing.currentQty || 0 }];
+    const originalTotalQty = originalPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+    let nextPlacements = Array.isArray(body.placements) ? body.placements as NonNullable<ConsumableItem['placements']> : originalPlacements;
+    let nextQty = originalTotalQty;
+    if (Array.isArray(body.placements)) {
+      nextQty = nextPlacements!.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+    } else if (placementRoomId && nextPlacements?.length) {
+      nextPlacements = nextPlacements.map((placement) => placement.roomId !== placementRoomId ? placement : {
+        ...placement,
+        currentQty: body.restockToPar ? nextParLevel : typeof body.delta === 'number' ? Math.max(0, placement.currentQty + body.delta) : typeof body.currentQty === 'number' ? Math.max(0, body.currentQty) : placement.currentQty,
+        ...(typeof body.subLocation === 'string' ? { subLocation: body.subLocation.trim() || 'General Room Area' } : {})
+      });
+      nextQty = nextPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+    } else if (body.restockToPar) nextQty = nextParLevel;
+    else if (typeof body.delta === 'number') nextQty = Math.max(0, originalTotalQty + body.delta);
+    else if (typeof body.currentQty === 'number') nextQty = Math.max(0, body.currentQty);
 
     const nextSpot = typeof body.subLocation === 'string'
       ? body.subLocation.trim() || 'General Room Area'
-      : existing.subLocation;
+      : originalPlacements[0]?.subLocation || 'General Room Area';
     const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
     if (incomingPhoto && (!/^data:image\/(jpeg|png|webp);base64,/.test(incomingPhoto) || incomingPhoto.length > 900_000)) {
       return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
     }
     const nextPhotoDataUrl = incomingPhoto || (body.removePhoto ? undefined : existing.photoDataUrl);
+    const firstPlacement = nextPlacements[0];
     const updates: Partial<ConsumableItem> = {
       currentQty: nextQty,
       parLevel: nextParLevel,
-      subLocation: nextSpot,
+      subLocation: firstPlacement?.subLocation || nextSpot,
       name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
       category: typeof body.category === 'string' ? body.category : existing.category,
-      roomId: typeof body.roomId === 'string' ? body.roomId : existing.roomId,
-      ...(Array.isArray(body.placements) ? { placements: body.placements } : {}),
+      roomId: firstPlacement?.roomId || (typeof body.roomId === 'string' ? body.roomId : existing.roomId),
+      placements: nextPlacements,
       unit: typeof body.unit === 'string' ? body.unit.trim() || existing.unit : existing.unit,
       unitCost: typeof body.unitCost === 'number' ? Math.max(0, body.unitCost) : existing.unitCost,
       ...(nextPhotoDataUrl ? { photoDataUrl: nextPhotoDataUrl } : {})
     };
-    await col.updateOne({ id }, {
-      $set: updates,
-      ...(body.removePhoto ? { $unset: { photoDataUrl: '' } } : {})
-    });
+    const { currentQty: _currentQty, roomId: _roomId, subLocation: _subLocation, activePlacementRoomId: _activePlacementRoomId, ...storedUpdates } = updates;
+    await col.updateOne({ id }, { $set: storedUpdates, $unset: { roomId: '', subLocation: '', currentQty: '', activePlacementRoomId: '', ...(body.removePhoto ? { photoDataUrl: '' } : {}) } });
 
-    if (nextQty !== existing.currentQty) {
+    if (nextQty !== originalTotalQty) {
       await recordAuditEvent(db, {
         type: body.restockToPar ? 'restock' : 'stock',
         propertyId: existing.propertyId, itemId: existing.id, itemName: existing.name,
-        roomId: existing.roomId, spot: existing.subLocation,
+        roomId: originalPlacements[0]?.roomId || '', spot: originalPlacements[0]?.subLocation || '',
         summary: body.restockToPar ? `Restocked to par target (${nextQty} ${existing.unit})` : `Stock adjusted (${existing.unit})`,
-        before: `${existing.currentQty} ${existing.unit}`, after: `${nextQty} ${existing.unit}`, actor: 'Host / Admin'
+        before: `${originalTotalQty} ${existing.unit}`, after: `${nextQty} ${existing.unit}`, actor: 'Host / Admin'
       });
     }
-    if (nextSpot !== existing.subLocation || updates.roomId !== existing.roomId) {
+    if (nextSpot !== originalPlacements[0]?.subLocation || updates.roomId !== originalPlacements[0]?.roomId) {
       await recordAuditEvent(db, {
         type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
-        itemName: updates.name || existing.name, roomId: updates.roomId || existing.roomId, spot: nextSpot,
-        summary: `Moved from ${existing.roomId} / ${existing.subLocation} to ${updates.roomId} / ${nextSpot}`,
-        before: `${existing.roomId} / ${existing.subLocation}`, after: `${updates.roomId} / ${nextSpot}`, actor: 'Host / Admin'
+        itemName: updates.name || existing.name, roomId: updates.roomId || originalPlacements[0]?.roomId || '', spot: nextSpot,
+        summary: `Moved from ${originalPlacements[0]?.roomId} / ${originalPlacements[0]?.subLocation} to ${updates.roomId} / ${nextSpot}`,
+        before: `${originalPlacements[0]?.roomId} / ${originalPlacements[0]?.subLocation}`, after: `${updates.roomId} / ${nextSpot}`, actor: 'Host / Admin'
       });
     }
 
@@ -97,8 +105,8 @@ export async function DELETE(
     }
     await recordAuditEvent(db, {
       type: 'removed', propertyId: existing.propertyId, itemId: existing.id,
-      itemName: existing.name, roomId: existing.roomId, spot: existing.subLocation,
-      summary: 'Consumable removed from inventory', before: existing.currentQty,
+      itemName: existing.name, roomId: existing.placements?.[0]?.roomId || existing.roomId || '', spot: existing.placements?.[0]?.subLocation || existing.subLocation || '',
+      summary: 'Consumable removed from inventory', before: existing.placements?.reduce((sum, placement) => sum + placement.currentQty, 0) ?? existing.currentQty,
       actor: 'Host / Admin'
     });
     return NextResponse.json({ deleted: true, id });

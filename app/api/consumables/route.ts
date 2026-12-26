@@ -41,10 +41,8 @@ export async function POST(req: Request) {
       ...(photoDataUrl ? { photoDataUrl } : {})
     };
 
-    await db.collection('consumables').insertOne({
-      ...newItem,
-      createdAt: Date.now()
-    });
+    const { roomId: _roomId, subLocation: _subLocation, currentQty: _currentQty, ...storedItem } = newItem;
+    await db.collection('consumables').insertOne({ ...storedItem, placements: [{ roomId: newItem.roomId, subLocation: newItem.subLocation, currentQty: newItem.currentQty }], createdAt: Date.now() });
     await recordAuditEvent(db, {
       type: 'added', propertyId: newItem.propertyId, itemId: newItem.id,
       itemName: newItem.name, roomId: newItem.roomId, spot: newItem.subLocation,
