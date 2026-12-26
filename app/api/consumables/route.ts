@@ -23,16 +23,24 @@ export async function POST(req: Request) {
       .findOne({ id: 'app-settings' });
 
     const parLevel = Math.max(1, Number(body.parLevel || 1));
-    const currentQty = Math.max(0, Number(body.currentQty || 0));
+    const placements = Array.isArray(body.placements) && body.placements.length
+      ? body.placements.map((placement: { roomId?: unknown; subLocation?: unknown; currentQty?: unknown }) => ({
+          roomId: String(placement.roomId || body.roomId),
+          subLocation: String(placement.subLocation || '').trim() || 'General Room Area',
+          currentQty: Math.max(0, Number(placement.currentQty || 0))
+        })).filter((placement: { roomId: string }) => Boolean(placement.roomId))
+      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation || '').trim() || 'General Room Area', currentQty: Math.max(0, Number(body.currentQty || 0)) }];
+    const currentQty = placements.reduce((sum: number, placement: { currentQty: number }) => sum + placement.currentQty, 0);
     const reorderPct = (settingsDoc?.defaultReorderPercent ?? 40) / 100;
     const newItem: ConsumableItem = {
       id: `con-${Date.now()}`,
       propertyId: String(body.propertyId),
-      roomId: String(body.roomId),
-      subLocation: String(body.subLocation || '').trim() || 'General Room Area',
+      roomId: placements[0].roomId,
+      subLocation: placements[0].subLocation,
       name,
       category: String(body.category || CONSUMABLE_CATEGORIES[0]),
       currentQty,
+      placements,
       parLevel,
       reorderThreshold: Math.max(1, Math.floor(parLevel * reorderPct)),
       unit: String(body.unit || 'pcs'),
@@ -42,7 +50,7 @@ export async function POST(req: Request) {
     };
 
     const { roomId: _roomId, subLocation: _subLocation, currentQty: _currentQty, ...storedItem } = newItem;
-    await db.collection('consumables').insertOne({ ...storedItem, placements: [{ roomId: newItem.roomId, subLocation: newItem.subLocation, currentQty: newItem.currentQty }], createdAt: Date.now() });
+    await db.collection('consumables').insertOne({ ...storedItem, createdAt: Date.now() });
     await recordAuditEvent(db, {
       type: 'added', propertyId: newItem.propertyId, itemId: newItem.id,
       itemName: newItem.name, roomId: newItem.roomId, spot: newItem.subLocation,

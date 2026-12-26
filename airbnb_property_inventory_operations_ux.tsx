@@ -177,6 +177,7 @@ type AppProps = {
 };
 
 const VALID_VIEWS = new Set(['overview', 'reorder', 'turnover', 'room', 'audit', 'settings']);
+const COMMON_CONSUMABLE_UNITS = ['pcs', 'kg', 'g', 'l', 'ml', 'bottle', 'pack', 'roll'];
 
 function viewFromPath(pathname: string) {
   const segments = pathname.split('/').filter(Boolean);
@@ -2241,7 +2242,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
       {addModalConfig && (
         <AddItemModal
-          properties={properties}
           rooms={rooms}
           defaultPropertyId={selectedPropertyId === 'all' ? (properties[0]?.id || 'prop-1') : selectedPropertyId}
           defaultType={addModalConfig.type}
@@ -2345,7 +2345,9 @@ function ConsumableDetailModal({
               <input type="number" min="1" value={parLevel} onChange={(e) => setParLevel(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
             </label>
             <label className="text-xs font-semibold text-slate-700">Unit
-              <input value={unit} onChange={(e) => setUnit(e.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
+              <span className="relative mt-1 block"><select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-9 text-sm font-normal">
+                {[...new Set([...COMMON_CONSUMABLE_UNITS, unit])].map((value) => <option key={value} value={value}>{value}</option>)}
+              </select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" /></span>
             </label>
             <label className="text-xs font-semibold text-slate-700">Unit Cost (₹)
               <input type="number" min="0" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
@@ -2428,7 +2430,7 @@ function AssetDetailModal({
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
+        className="bg-white rounded-2xl border border-slate-200 max-w-4xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
       >
         <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
@@ -2533,7 +2535,6 @@ function AssetDetailModal({
 // ============================================================================
 
 function AddItemModal({
-  properties,
   rooms,
   defaultPropertyId,
   defaultType,
@@ -2542,32 +2543,29 @@ function AddItemModal({
   onClose,
   onAdd
 }: {
-  properties: Property[];
   rooms: RoomDef[];
   defaultPropertyId: string;
   defaultType?: 'asset' | 'consumable';
   defaultRoomId?: string;
   defaultSubLocation?: string;
   onClose: () => void;
-  onAdd: (type: 'consumable' | 'asset', payload: AddItemPayload) => void;
+  onAdd: (type: 'consumable' | 'asset', payload: AddItemPayload) => Promise<void>;
 }) {
+  const [isSaving, setIsSaving] = useState(false);
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !isSaving) onClose(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
+  }, [onClose, isSaving]);
   const [itemType, setItemType] = useState<'consumable' | 'asset'>(defaultType || 'consumable');
-  const [propertyId, setPropertyId] = useState(defaultPropertyId);
-  const [roomId, setRoomId] = useState(defaultRoomId || 'master-bed');
-  const [subLocation, setSubLocation] = useState(
-    defaultSubLocation ||
-    (ROOM_SPOT_SUGGESTIONS[defaultRoomId || 'master-bed'] || ROOM_SPOT_SUGGESTIONS.default)[0]
-  );
+  const propertyId = defaultPropertyId;
+  const initialRoomId = defaultRoomId || rooms.find((room) => room.properties.includes(propertyId))?.id || 'master-bed';
+  const initialSubLocation = defaultSubLocation || (ROOM_SPOT_SUGGESTIONS[initialRoomId] || ROOM_SPOT_SUGGESTIONS.default)[0];
+  const [placements, setPlacements] = useState(() => [{ roomId: initialRoomId, subLocation: initialSubLocation, currentQty: 1, quantity: 1, condition: 'Excellent' }]);
   const [name, setName] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
 
   // Consumable Fields
-  const [currentQty, setCurrentQty] = useState(1);
   const [parLevel, setParLevel] = useState(1);
   const [unit, setUnit] = useState('pcs');
   const [unitCost, setUnitCost] = useState(250);
@@ -2577,7 +2575,6 @@ function AddItemModal({
   const [purchaseDate, setPurchaseDate] = useState('2026-12-10');
   const [purchaseCost, setPurchaseCost] = useState(15000);
   const [warrantyExpiry, setWarrantyExpiry] = useState('2028-12-10');
-  const [condition, setCondition] = useState('Excellent');
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
@@ -2586,72 +2583,78 @@ function AddItemModal({
       if (!raw) return;
       const saved = JSON.parse(raw) as Record<string, unknown>;
       if (typeof saved.itemType === 'string' && (saved.itemType === 'asset' || saved.itemType === 'consumable')) setItemType(saved.itemType);
-      if (typeof saved.propertyId === 'string' && properties.some((property) => property.id === saved.propertyId)) setPropertyId(saved.propertyId);
-      if (typeof saved.roomId === 'string' && rooms.some((room) => room.id === saved.roomId)) setRoomId(saved.roomId);
-      if (typeof saved.subLocation === 'string') setSubLocation(saved.subLocation);
+      if (Array.isArray(saved.placements)) {
+        const restoredPlacements = saved.placements.filter((placement): placement is Record<string, unknown> => Boolean(placement && typeof placement === 'object')).map((placement) => {
+          const roomId = typeof placement.roomId === 'string' && rooms.some((room) => room.id === placement.roomId && room.properties.includes(propertyId)) ? placement.roomId : initialRoomId;
+          return { roomId, subLocation: typeof placement.subLocation === 'string' ? placement.subLocation : initialSubLocation, currentQty: typeof placement.currentQty === 'number' ? placement.currentQty : 1, quantity: typeof placement.quantity === 'number' ? placement.quantity : 1, condition: typeof placement.condition === 'string' ? placement.condition : 'Excellent' };
+        });
+        if (restoredPlacements.length) setPlacements(restoredPlacements);
+      }
       if (typeof saved.unit === 'string') setUnit(saved.unit);
       if (typeof saved.unitCost === 'number') setUnitCost(saved.unitCost);
       if (typeof saved.brandModel === 'string') setBrandModel(saved.brandModel);
       if (typeof saved.purchaseCost === 'number') setPurchaseCost(saved.purchaseCost);
       if (typeof saved.warrantyExpiry === 'string') setWarrantyExpiry(saved.warrantyExpiry);
-      if (typeof saved.condition === 'string') setCondition(saved.condition);
       if (typeof saved.notes === 'string') setNotes(saved.notes);
     } catch {
       sessionStorage.removeItem('stockstay-add-item-defaults');
     }
-  }, [properties, rooms]);
+  }, [rooms, propertyId, initialRoomId, initialSubLocation]);
 
   const availableRooms = rooms.filter((r) => r.properties.includes(propertyId));
-  const suggestedSpots = ROOM_SPOT_SUGGESTIONS[roomId] || ROOM_SPOT_SUGGESTIONS.default;
+  const currentQty = placements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+  const roomId = placements[0]?.roomId || initialRoomId;
+  const subLocation = placements[0]?.subLocation || initialSubLocation;
 
-  const handleRoomChange = (nextRoomId: string) => {
-    setRoomId(nextRoomId);
-    const nextSpots = ROOM_SPOT_SUGGESTIONS[nextRoomId] || ROOM_SPOT_SUGGESTIONS.default;
-    setSubLocation(nextSpots[0]);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (isSaving || !name.trim()) return;
+    setIsSaving(true);
     try {
-      sessionStorage.setItem('stockstay-add-item-defaults', JSON.stringify({
-        itemType, propertyId, roomId, subLocation, currentQty, parLevel, unit, unitCost,
-        brandModel, purchaseCost, warrantyExpiry, condition, notes
-      }));
-    } catch { /* The dialog still works if browser storage is unavailable. */ }
-    if (itemType === 'consumable') {
-      onAdd('consumable', {
+      try {
+        sessionStorage.setItem('stockstay-add-item-defaults', JSON.stringify({
+          itemType, placements, parLevel, unit, unitCost,
+          brandModel, purchaseCost, warrantyExpiry, notes
+        }));
+      } catch { /* The dialog still works if browser storage is unavailable. */ }
+      if (itemType === 'consumable') {
+        await onAdd('consumable', {
         propertyId,
         roomId,
         subLocation,
+        placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
         name,
         photoDataUrl,
         currentQty,
         parLevel,
         unit,
         unitCost
-      });
-    } else {
-      onAdd('asset', {
+        });
+      } else {
+        await onAdd('asset', {
         propertyId,
         roomId,
         subLocation,
+        placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim() || 'General Room Area', condition: placement.condition, quantity: Math.max(1, Number(placement.quantity) || 1) })),
         name,
         photoDataUrl,
         brandModel,
         purchaseDate,
         purchaseCost,
         warrantyExpiry,
-        condition,
+        condition: placements[0]?.condition || 'Excellent',
         notes
-      });
+        });
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
     <div
       className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4"
-      onClick={onClose}
+      onClick={() => { if (!isSaving) onClose(); }}
     >
       <form
         onSubmit={handleSubmit}
@@ -2663,6 +2666,7 @@ function AddItemModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSaving}
             className="p-2 rounded-xl text-slate-400 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />
@@ -2708,83 +2712,27 @@ function AddItemModal({
             setPhotoDataUrl(photo);
           }} />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Property</label>
-              <select
-                value={propertyId}
-                onChange={(e) => setPropertyId(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm text-slate-800"
-              >
-                {properties.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.shortName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Target Room</label>
-              <select
-                value={roomId}
-                onChange={(e) => handleRoomChange(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm text-slate-800"
-              >
-                {availableRooms.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Spot / Furniture Zone Selector + Chips */}
-          <div className="p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200/70 space-y-2">
-            <label className="block text-xs font-semibold text-indigo-950">
-              Spot / Furniture Zone (e.g., Wardrobe, TV Unit, Cabinet)
-            </label>
-            <input
-              type="text"
-              required
-              value={subLocation}
-              onChange={(e) => setSubLocation(e.target.value)}
-              placeholder="Type custom spot or pick a chip below..."
-              className="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:border-indigo-600"
-            />
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {suggestedSpots.map((spot) => (
-                <button
-                  type="button"
-                  key={spot}
-                  onClick={() => setSubLocation(spot)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${subLocation === spot
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-100'
-                    }`}
-                >
-                  {spot}
-                </button>
-              ))}
-            </div>
-          </div>
+          <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Assign quantities and spots in one or more rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: availableRooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || availableRooms[0]?.id || initialRoomId, subLocation: 'General Room Area', currentQty: 0, quantity: 1, condition: 'Excellent' }])} className="shrink-0 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
+            {placements.map((placement, index) => {
+              const spots = ROOM_SPOT_SUGGESTIONS[placement.roomId] || ROOM_SPOT_SUGGESTIONS.default;
+              return <div key={`${placement.roomId}-${index}`} className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2">
+                <div className="grid grid-cols-1 items-end gap-2 lg:grid-cols-[1fr_1.2fr_6.5rem_8rem_auto]">
+                  <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, roomId: event.target.value, subLocation: (ROOM_SPOT_SUGGESTIONS[event.target.value] || ROOM_SPOT_SUGGESTIONS.default)[0] } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs">{availableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+                  <label className="text-[11px] font-semibold text-slate-600">Spot / Furniture<input required value={placement.subLocation} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, subLocation: event.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs" /></label>
+                  <label className="text-[11px] font-semibold text-slate-600">Count<input type="number" min={itemType === 'consumable' ? 0 : 1} value={itemType === 'consumable' ? placement.currentQty : placement.quantity} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? itemType === 'consumable' ? { ...row, currentQty: Number(event.target.value) } : { ...row, quantity: Number(event.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" /></label>
+                  {itemType === 'asset' && <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, condition: event.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select></label>}
+                  <button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 disabled:opacity-30">Remove</button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">{spots.map((spot) => <button type="button" key={spot} onClick={() => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, subLocation: spot } : row))} className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${placement.subLocation === spot ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 bg-white text-indigo-800'}`}>{spot}</button>)}</div>
+              </div>;
+            })}
+            {itemType === 'consumable' && <p className="text-xs text-slate-600">Total current quantity: <strong className="text-slate-900">{currentQty}</strong></p>}
+          </section>
 
           {itemType === 'consumable' ? (
             <>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Current Qty
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={currentQty}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setCurrentQty(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Par Target
@@ -2800,27 +2748,16 @@ function AddItemModal({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
-                  <input
-                    type="text"
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
+                  <span className="relative mt-1 block"><select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-9 text-sm">
+                    {[...new Set([...COMMON_CONSUMABLE_UNITS, unit])].map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" /></span>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unit Cost (₹ INR)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={unitCost}
-                  onChange={(e) => setUnitCost(Number(e.target.value))}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Unit Cost (₹ INR)</label>
+                  <input type="number" min="0" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
             </>
           ) : (
             <>
@@ -2863,19 +2800,6 @@ function AddItemModal({
                     className="block min-w-0 max-w-full w-full box-border rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
-                <div className="min-w-0">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Condition</label>
-                  <select
-                    value={condition}
-                    onChange={(e) => setCondition(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  >
-                    <option value="Excellent">Excellent</option>
-                    <option value="Good">Good</option>
-                    <option value="Needs Repair">Needs Repair</option>
-                    <option value="Damaged">Damaged</option>
-                  </select>
-                </div>
               </div>
 
               <div>
@@ -2896,15 +2820,18 @@ function AddItemModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={isSaving}
             className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-[#FF385C] hover:bg-[#E02849] text-white text-xs font-semibold shadow-sm cursor-pointer"
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF385C] hover:bg-[#E02849] disabled:cursor-wait disabled:opacity-70 text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
-            Save to {subLocation || 'Room'}
+            {isSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
+            {isSaving ? 'Saving…' : `Save to ${subLocation || 'Room'}`}
           </button>
         </div>
       </form>

@@ -125,6 +125,7 @@ export interface AddItemPayload {
   propertyId: string;
   roomId: string;
   subLocation?: string;
+  placements?: { roomId: string; subLocation: string; currentQty?: number; condition?: string; quantity?: number }[];
   name: string;
   category?: string;
   currentQty?: number | string;

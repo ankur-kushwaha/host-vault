@@ -16,18 +16,27 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
     }
 
+    const placements = Array.isArray(body.placements) && body.placements.length
+      ? body.placements.map((placement: { roomId?: unknown; subLocation?: unknown; condition?: unknown; quantity?: unknown }) => ({
+          roomId: String(placement.roomId || body.roomId),
+          subLocation: String(placement.subLocation || '').trim() || 'General Room Area',
+          condition: String(placement.condition || body.condition || 'Excellent'),
+          quantity: Math.max(1, Number(placement.quantity || 1))
+        })).filter((placement: { roomId: string }) => Boolean(placement.roomId))
+      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation || '').trim() || 'General Room Area', condition: String(body.condition || 'Excellent'), quantity: 1 }];
     const newAsset: AssetItem = {
       id: `ast-${Date.now()}`,
       propertyId: String(body.propertyId),
-      roomId: String(body.roomId),
-      subLocation: String(body.subLocation || '').trim() || 'General Room Area',
+      roomId: placements[0].roomId,
+      subLocation: placements[0].subLocation,
       name,
       brandModel: String(body.brandModel || 'Standard Model'),
       purchaseDate: String(body.purchaseDate || '2026-12-10'),
       purchaseCost: Math.max(0, Number(body.purchaseCost || 0)),
       warrantyExpiry: String(body.warrantyExpiry || 'N/A'),
       serialId: String(body.serialId || `TAG-${Math.floor(1000 + Math.random() * 9000)}`),
-      condition: String(body.condition || 'Excellent'),
+      condition: placements[0].condition,
+      placements,
       notes: String(body.notes || 'Added to room asset register.'),
       repairEstimate: Math.max(0, Number(body.repairEstimate || 0)),
       ...(photoDataUrl ? { photoDataUrl } : {})
@@ -35,7 +44,7 @@ export async function POST(req: Request) {
 
     const db = await getDb();
     const { roomId: _roomId, subLocation: _subLocation, condition: _condition, ...storedAsset } = newAsset;
-    await db.collection('assets').insertOne({ ...storedAsset, placements: [{ roomId: newAsset.roomId, subLocation: newAsset.subLocation, condition: newAsset.condition, quantity: 1 }], createdAt: Date.now() });
+    await db.collection('assets').insertOne({ ...storedAsset, createdAt: Date.now() });
     await recordAuditEvent(db, {
       type: 'added', propertyId: newAsset.propertyId, itemId: newAsset.id,
       itemName: newAsset.name, roomId: newAsset.roomId, spot: newAsset.subLocation,
