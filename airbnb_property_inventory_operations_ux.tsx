@@ -273,10 +273,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [groupBySpot, setGroupBySpot] = useState(false);
   const [collapsedSpots, setCollapsedSpots] = useState<Record<string, boolean>>({});
 
-  // Expanded rooms in the left tree
-  const [expandedRoomIds, setExpandedRoomIds] = useState(['master-bed', 'living', 'kitchen']);
-  const [inventoryNavigationMode, setInventoryNavigationMode] = useState<'rooms' | 'assets'>('rooms');
-  const [expandedInventoryGroups, setExpandedInventoryGroups] = useState<string[]>(['assets', 'consumables']);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Search State
@@ -502,15 +498,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     [reorderItems]
   );
 
-  // Left Nav Tree Selection Handlers
+  // Left Nav Selection Handlers
   const handleSelectRoomSubsection = (roomId: string, subSection = 'all', spotName = 'ALL') => {
     setActiveView('room');
     setActiveRoomId(roomId);
     setActiveSubSection(subSection);
     setSelectedSpotFilter(spotName);
-    if (!expandedRoomIds.includes(roomId)) {
-      setExpandedRoomIds((prev) => [...prev, roomId]);
-    }
     setMobileNavOpen(false);
   };
 
@@ -521,13 +514,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     setSelectedSpotFilter('ALL');
     setGroupBySpot(false);
     setMobileNavOpen(false);
-  };
-
-  const toggleRoomAccordion = (roomId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedRoomIds((prev) =>
-      prev.includes(roomId) ? prev.filter((id) => id !== roomId) : [...prev, roomId]
-    );
   };
 
   const toggleSpotCollapse = (spotKey: string) => {
@@ -1262,13 +1248,73 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           </div>
         </div>
 
-        {/* INVENTORY NAVIGATION TREE */}
+        {/* INVENTORY SECTION (ALL ASSETS & ALL CONSUMABLES) */}
         <div>
-          <div className="px-2.5 pb-2 flex items-center justify-between">
+          <div className="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Inventory
+          </div>
+          <div className="space-y-1">
+            {([
+              { id: 'assets', label: 'All Fixed Assets', icon: Armchair, subsection: 'assets' },
+              { id: 'consumables', label: 'All Consumables & Amenities', icon: Package, subsection: 'consumables' }
+            ] as const).map((item) => {
+              const Icon = item.icon;
+              const isActive = activeView === 'room' && activeRoomId === 'all' && activeSubSection === item.subsection;
+              const count = visibleRooms.reduce((sum, room) => {
+                const stats = roomStatsMap[room.id];
+                return sum + (item.id === 'assets' ? stats?.assetsCount ?? 0 : stats?.consumablesCount ?? 0);
+              }, 0);
+              const hasAlert = visibleRooms.some((room) => {
+                const stats = roomStatsMap[room.id];
+                return item.id === 'assets'
+                  ? (stats?.damagedAssetsCount ?? 0) > 0
+                  : (stats?.lowConsumablesCount ?? 0) > 0;
+              });
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectAllInventory(item.subsection)}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${isActive
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0 ml-1">
+                    {hasAlert && (
+                      <span
+                        title={item.id === 'assets' ? 'Damage or Repair Alert' : 'Low Consumable Stock'}
+                        className={`w-2 h-2 rounded-full ${item.id === 'assets' ? 'bg-rose-500 ring-2 ring-rose-500/20' : 'bg-amber-400 ring-2 ring-amber-400/20'}`}
+                      />
+                    )}
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-800 text-slate-400'
+                        }`}
+                    >
+                      {count}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ROOMS SECTION */}
+        <div>
+          <div className="px-2.5 pb-1.5 flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              {inventoryNavigationMode === 'rooms' ? `Rooms & Subsections (${visibleRooms.length})` : 'Inventory by Asset Type'}
+              Rooms ({visibleRooms.length})
             </span>
             <button
+              type="button"
               onClick={() => setShowAddRoomModal(true)}
               title="Add New Room"
               className="text-[11px] font-semibold text-indigo-300 hover:text-indigo-200 flex items-center gap-0.5 cursor-pointer"
@@ -1278,21 +1324,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
             </button>
           </div>
 
-          <div className="mx-2.5 mb-2 grid grid-cols-2 rounded-lg bg-slate-900 p-0.5">
-            {(['rooms', 'assets'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={inventoryNavigationMode === mode}
-                onClick={() => setInventoryNavigationMode(mode)}
-                className={`rounded-md px-2 py-1.5 text-[10px] font-semibold capitalize transition-colors cursor-pointer ${inventoryNavigationMode === mode ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200'}`}
-              >
-                {mode === 'rooms' ? 'Rooms first' : 'Assets first'}
-              </button>
-            ))}
-          </div>
-
-          {inventoryNavigationMode === 'rooms' ? (
           <div className="space-y-1">
             {visibleRooms.map((room) => {
               const stats = roomStatsMap[room.id] || {
@@ -1302,195 +1333,53 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 hasCriticalAlert: false,
                 hasWarningAlert: false
               };
-              const isExpanded = expandedRoomIds.includes(room.id);
               const isRoomActive = activeView === 'room' && activeRoomId === room.id;
 
               return (
-                <div key={room.id} className="rounded-xl overflow-hidden">
-                  {/* Parent Room Row */}
-                  <div
-                    onClick={() => handleSelectRoomSubsection(room.id, 'all')}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer select-none ${isRoomActive
-                      ? 'bg-slate-800 text-white shadow-2xs'
-                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                      }`}
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <button
-                        type="button"
-                        aria-label={`Toggle ${room.name} subsections`}
-                        onClick={(e) => toggleRoomAccordion(room.id, e)}
-                        className={`p-0.5 rounded-md transition-colors ${isRoomActive
-                          ? 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                          : 'text-slate-500 hover:bg-slate-700 hover:text-slate-200'
-                          }`}
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        )}
-                      </button>
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => handleSelectRoomSubsection(room.id, 'all')}
+                  className={`w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${isRoomActive
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                    }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <RoomIcon
+                      type={room.icon}
+                      className={`w-4 h-4 shrink-0 ${isRoomActive ? 'text-white' : 'text-indigo-400'}`}
+                    />
+                    <span className="truncate">{room.name}</span>
+                  </span>
 
-                      <RoomIcon
-                        type={room.icon}
-                        className={`w-3.5 h-3.5 shrink-0 ${isRoomActive ? 'text-indigo-300' : 'text-indigo-400'
-                          }`}
-                      />
-                      <span className="truncate">{room.name}</span>
-                    </div>
-
-                    {/* Alert Dot + Total Items Count Badge */}
-                    <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                      {stats.hasCriticalAlert ? (
-                        <span
-                          title="Damage or Out-of-Stock Alert"
-                          className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-500/20"
-                        />
-                      ) : stats.hasWarningAlert ? (
-                        <span
-                          title="Low Consumable Stock"
-                          className="w-2 h-2 rounded-full bg-amber-400 ring-2 ring-amber-400/20"
-                        />
-                      ) : null}
-
+                  {/* Alert Dot + Total Items Count Badge */}
+                  <span className="flex items-center gap-1.5 shrink-0 ml-1">
+                    {stats.hasCriticalAlert ? (
                       <span
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isRoomActive
-                          ? 'bg-slate-700 text-slate-200'
-                          : 'bg-slate-800 text-slate-400'
-                          }`}
-                      >
-                        {stats.totalItems}
-                      </span>
-                    </div>
-                  </div>
+                        title="Damage or Out-of-Stock Alert"
+                        className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-500/20"
+                      />
+                    ) : stats.hasWarningAlert ? (
+                      <span
+                        title="Low Consumable Stock"
+                        className="w-2 h-2 rounded-full bg-amber-400 ring-2 ring-amber-400/20"
+                      />
+                    ) : null}
 
-                  {/* Collapsible Room Subsections */}
-                  {isExpanded && (
-                    <div className="mt-1 ml-4 pl-2.5 border-l-2 border-slate-700 space-y-0.5 pb-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectRoomSubsection(room.id, 'all')}
-                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'all'
-                          ? 'bg-indigo-600 text-white font-semibold'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
-                          }`}
-                      >
-                        <span>All Items</span>
-                        <span className="text-[10px] font-semibold opacity-75">
-                          {stats.totalItems}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSelectRoomSubsection(room.id, 'assets')}
-                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'assets'
-                          ? 'bg-indigo-600 text-white font-semibold'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
-                          }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Armchair className="w-3 h-3 opacity-75" />
-                          <span>Fixed Assets</span>
-                        </span>
-                        <span className="flex items-center gap-1">
-                          {(stats.damagedAssetsCount ?? 0) > 0 && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                          )}
-                          <span className="text-[10px] font-semibold opacity-75">
-                            {stats.assetsCount}
-                          </span>
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSelectRoomSubsection(room.id, 'consumables')}
-                        className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isRoomActive && activeSubSection === 'consumables'
-                          ? 'bg-indigo-600 text-white font-semibold'
-                          : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
-                          }`}
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Package className="w-3 h-3 opacity-75" />
-                          <span>Consumables & Amenities</span>
-                        </span>
-                        <span className="flex items-center gap-1">
-                          {(stats.lowConsumablesCount ?? 0) > 0 && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                          )}
-                          <span className="text-[10px] font-semibold opacity-75">
-                            {stats.consumablesCount}
-                          </span>
-                        </span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isRoomActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-800 text-slate-400'
+                        }`}
+                    >
+                      {stats.totalItems}
+                    </span>
+                  </span>
+                </button>
               );
             })}
           </div>
-          ) : (
-            <div className="space-y-1">
-              {([
-                { id: 'assets', label: 'Fixed Assets', icon: Armchair, subsection: 'assets' },
-                { id: 'consumables', label: 'Consumables & Amenities', icon: Package, subsection: 'consumables' }
-              ] as const).map((group) => {
-                const Icon = group.icon;
-                const count = visibleRooms.reduce((sum, room) => {
-                  const stats = roomStatsMap[room.id];
-                  return sum + (group.id === 'assets' ? stats?.assetsCount ?? 0 : stats?.consumablesCount ?? 0);
-                }, 0);
-                const expanded = expandedInventoryGroups.includes(group.id);
-                return (
-                  <div key={group.id} className="rounded-xl overflow-hidden">
-                    <div className={`w-full flex items-center justify-between rounded-xl text-xs font-semibold transition-colors ${activeView === 'room' && activeRoomId === 'all' && activeSubSection === group.subsection ? 'bg-indigo-600 text-white' : 'text-slate-200 hover:bg-slate-800/80'}`}>
-                      <button type="button" onClick={() => handleSelectAllInventory(group.subsection)} className="flex flex-1 min-w-0 items-center gap-2 px-2.5 py-2 text-left cursor-pointer">
-                        <Icon className="w-3.5 h-3.5 shrink-0 text-indigo-400" />
-                        <span className="truncate">{group.label}</span>
-                      </button>
-                      <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-800 text-slate-400">{count}</span>
-                      <button
-                        type="button"
-                        aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.label} by room`}
-                        aria-expanded={expanded}
-                        onClick={() => setExpandedInventoryGroups((prev) => expanded ? prev.filter((id) => id !== group.id) : [...prev, group.id])}
-                        className="mr-2 p-1 text-slate-500 hover:text-slate-200 cursor-pointer"
-                      >
-                        {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                    {expanded && <div className="mt-1 ml-4 pl-2.5 border-l-2 border-slate-700 space-y-0.5 pb-1">
-                      {visibleRooms.filter((room) => {
-                        const stats = roomStatsMap[room.id];
-                        return group.id === 'assets' ? (stats?.assetsCount ?? 0) > 0 : (stats?.consumablesCount ?? 0) > 0;
-                      }).map((room) => {
-                        const stats = roomStatsMap[room.id];
-                        const roomCount = group.id === 'assets' ? stats?.assetsCount ?? 0 : stats?.consumablesCount ?? 0;
-                        const isActive = activeView === 'room' && activeRoomId === room.id && activeSubSection === group.subsection;
-                        return (
-                          <button
-                            key={room.id}
-                            type="button"
-                            onClick={() => handleSelectRoomSubsection(room.id, group.subsection)}
-                            className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer ${isActive ? 'bg-indigo-600 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'}`}
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5"><RoomIcon type={room.icon} className="w-3 h-3 shrink-0 opacity-75" /><span className="truncate">{room.name}</span></span>
-                            <span className="flex items-center gap-1">
-                              {group.id === 'assets' && (stats?.damagedAssetsCount ?? 0) > 0 && <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />}
-                              {group.id === 'consumables' && (stats?.lowConsumablesCount ?? 0) > 0 && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
-                              <span className="text-[10px] font-semibold opacity-75">{roomCount}</span>
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
       </div>
 
