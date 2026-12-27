@@ -436,8 +436,8 @@ function ConsumableRoomSliders({
           <div
             key={`${itemId}-${placement.roomId}-${index}`}
             className={`rounded-xl border px-2.5 py-2 transition-colors ${isHighlighted
-                ? 'border-indigo-200 bg-indigo-50/40'
-                : 'border-slate-100 bg-slate-50/70'
+              ? 'border-indigo-200 bg-indigo-50/40'
+              : 'border-slate-100 bg-slate-50/70'
               }`}
           >
             <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -1701,8 +1701,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         }}
         onClick={() => setSelectedAsset(asset)}
         className={`bg-white rounded-2xl border p-4 transition-all cursor-pointer shadow-2xs ${isDragging
-            ? 'opacity-50 scale-[0.98] border-indigo-400 ring-2 ring-indigo-200'
-            : 'border-slate-200 hover:border-slate-300'
+          ? 'opacity-50 scale-[0.98] border-indigo-400 ring-2 ring-indigo-200'
+          : 'border-slate-200 hover:border-slate-300'
           }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -1757,8 +1757,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               <span
                 key={`${placement.roomId}-${index}`}
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium ${isCurrentRoom
-                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
-                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                  ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
                   }`}
               >
                 <span className="truncate max-w-[10rem]">{getRoomName(placement.roomId)}</span>
@@ -1813,8 +1813,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedConsumable(item); } }}
         className={`bg-white rounded-2xl border p-4 transition-all shadow-2xs cursor-pointer ${isDragging
-            ? 'opacity-50 scale-[0.98] border-teal-400 ring-2 ring-teal-200'
-            : 'border-slate-200 hover:border-slate-300'
+          ? 'opacity-50 scale-[0.98] border-teal-400 ring-2 ring-teal-200'
+          : 'border-slate-200 hover:border-slate-300'
           }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -2483,8 +2483,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                               onDrop={(e) => handleDropItemOnSpot(e, '')}
                               aria-label="Back to room folders"
                               className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0 ${dragOverTarget === '__ROOT__'
-                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-300'
-                                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                                ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-300'
+                                : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                                 }`}
                             >
                               <ArrowLeft className="w-3.5 h-3.5" />
@@ -2506,8 +2506,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                 onDragLeave={() => setDragOverTarget((cur) => (cur === '__ROOT__' ? null : cur))}
                                 onDrop={(e) => handleDropItemOnSpot(e, '')}
                                 className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${dragOverTarget === '__ROOT__'
-                                    ? 'bg-indigo-100 text-indigo-800 ring-2 ring-indigo-400'
-                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                                  ? 'bg-indigo-100 text-indigo-800 ring-2 ring-indigo-400'
+                                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
                                   }`}
                               >
                                 <RoomIcon type={currentRoomObj.icon} className="w-3.5 h-3.5 text-slate-400" />
@@ -2746,8 +2746,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             {(roomUnfiledAssets.length + roomUnfiledConsumables.length > 0 || (draggingItem && draggingItem.sourceSpot)) && (
                               <section
                                 className={`space-y-3 rounded-2xl transition-all ${dragOverTarget === '__ROOT__'
-                                    ? 'ring-2 ring-indigo-400 bg-indigo-50/40 p-2 -m-2'
-                                    : ''
+                                  ? 'ring-2 ring-indigo-400 bg-indigo-50/40 p-2 -m-2'
+                                  : ''
                                   }`}
                                 onDragOver={(e) => {
                                   if (!draggingItem || !draggingItem.sourceSpot) return;
@@ -2884,14 +2884,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                     {/* Folder Tab Lip */}
                                     <div
                                       className={`ml-3 h-2.5 w-20 rounded-t-lg border border-b-0 transition-colors ${isDropTarget
-                                          ? 'bg-indigo-100 border-indigo-400'
-                                          : 'border-slate-200 bg-slate-100/90 group-hover:bg-indigo-50 group-hover:border-indigo-200'
+                                        ? 'bg-indigo-100 border-indigo-400'
+                                        : 'border-slate-200 bg-slate-100/90 group-hover:bg-indigo-50 group-hover:border-indigo-200'
                                         }`}
                                     />
                                     <div
                                       className={`bg-white rounded-2xl rounded-tl-sm border overflow-hidden transition-all ${isDropTarget
-                                          ? 'border-indigo-500 ring-2 ring-indigo-300 shadow-lg bg-indigo-50/40'
-                                          : 'border-slate-200 group-hover:border-indigo-300 group-hover:shadow-md shadow-2xs'
+                                        ? 'border-indigo-500 ring-2 ring-indigo-300 shadow-lg bg-indigo-50/40'
+                                        : 'border-slate-200 group-hover:border-indigo-300 group-hover:shadow-md shadow-2xs'
                                         }`}
                                     >
                                       {/* Folder Preview Area: Custom photo or 4-item collage */}
@@ -3436,7 +3436,7 @@ function ConsumableDetailModal({
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-2 sm:p-4" onClick={() => { if (!isSaving) onClose(); }}>
       <form onSubmit={handleSubmit} onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl">
+        className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl">
         <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">Consumable</span>
@@ -3836,7 +3836,7 @@ function AddItemModal({
       <form
         onSubmit={handleSubmit}
         onClick={(event) => event.stopPropagation()}
-        className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
+        className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden shadow-2xl"
       >
         <div className="shrink-0 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h3 className="font-bold text-slate-900 text-base">Add Item to Room & Spot</h3>
