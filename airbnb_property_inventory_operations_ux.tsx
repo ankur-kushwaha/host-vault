@@ -35,6 +35,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  GripVertical,
   ImagePlus,
   LayoutGrid,
   ListFilter,
@@ -179,6 +180,128 @@ function SpotFolderThumbnail({
   );
 }
 
+function SpotTagPicker({
+  availableSpots,
+  selectedSpot,
+  onSelect,
+  accent = 'indigo'
+}: {
+  availableSpots: string[];
+  selectedSpot: string;
+  onSelect: (spot: string) => void;
+  accent?: 'indigo' | 'teal';
+}) {
+  const [addingCustom, setAddingCustom] = useState(false);
+  const [customDraft, setCustomDraft] = useState('');
+
+  const trimmedSelected = selectedSpot.trim();
+  const options = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const raw of [...(trimmedSelected ? [trimmedSelected] : []), ...availableSpots]) {
+      const value = raw.trim();
+      if (!value) continue;
+      const key = value.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push(value);
+    }
+    return list;
+  }, [availableSpots, trimmedSelected]);
+
+  const activeClasses =
+    accent === 'teal'
+      ? 'border-teal-600 bg-teal-600 text-white shadow-2xs'
+      : 'border-indigo-600 bg-indigo-600 text-white shadow-2xs';
+  const inactiveClasses =
+    accent === 'teal'
+      ? 'border-teal-200 bg-white text-teal-800 hover:border-teal-400'
+      : 'border-indigo-200 bg-white text-indigo-800 hover:border-indigo-400';
+
+  const commitCustomSpot = () => {
+    const clean = customDraft.trim();
+    if (clean) onSelect(clean);
+    setCustomDraft('');
+    setAddingCustom(false);
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-semibold text-slate-500 mr-0.5">Spot (optional):</span>
+        {options.map((spot) => {
+          const isActive = trimmedSelected.toLowerCase() === spot.toLowerCase();
+          return (
+            <button
+              key={spot}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => onSelect(isActive ? '' : spot)}
+              title={isActive ? 'Click to unlink from folder' : `Attach to ${spot}`}
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${isActive ? activeClasses : inactiveClasses
+                }`}
+            >
+              <Folder className={`w-3 h-3 shrink-0 ${isActive ? 'text-white/90' : 'opacity-60'}`} />
+              <span>{spot}</span>
+            </button>
+          );
+        })}
+        {addingCustom ? (
+          <div className="inline-flex items-center gap-1">
+            <input
+              type="text"
+              autoFocus
+              value={customDraft}
+              onChange={(e) => setCustomDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitCustomSpot();
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation();
+                  setCustomDraft('');
+                  setAddingCustom(false);
+                }
+              }}
+              placeholder="New spot name..."
+              className="w-36 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-800 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={commitCustomSpot}
+              className="rounded-lg bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white cursor-pointer"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => { setCustomDraft(''); setAddingCustom(false); }}
+              className="rounded-lg p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              aria-label="Cancel new spot"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAddingCustom(true)}
+            className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-slate-400 hover:text-slate-800 cursor-pointer"
+          >
+            <Plus className="w-3 h-3" />
+            <span>New spot</span>
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-slate-500">
+        {trimmedSelected
+          ? `Attached to "${trimmedSelected}" folder. Click the selected tag again to move directly to the room.`
+          : 'No spot selected — linked directly to the room.'}
+      </p>
+    </div>
+  );
+}
+
 function ItemPhotoField({ value, onChange }: { value?: string; onChange: (photo?: string) => void }) {
   const [error, setError] = useState('');
   return (
@@ -287,6 +410,8 @@ function ConsumableRoomSliders({
   return (
     <div
       className="mt-3 pt-3 border-t border-slate-100 space-y-2"
+      draggable={false}
+      onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
@@ -310,11 +435,10 @@ function ConsumableRoomSliders({
         return (
           <div
             key={`${itemId}-${placement.roomId}-${index}`}
-            className={`rounded-xl border px-2.5 py-2 transition-colors ${
-              isHighlighted
+            className={`rounded-xl border px-2.5 py-2 transition-colors ${isHighlighted
                 ? 'border-indigo-200 bg-indigo-50/40'
                 : 'border-slate-100 bg-slate-50/70'
-            }`}
+              }`}
           >
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className="min-w-0 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
@@ -498,6 +622,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     currentPhoto?: string;
     itemPhotos: string[];
   } | null>(null);
+  const [draggingItem, setDraggingItem] = useState<{
+    itemType: 'asset' | 'consumable';
+    itemId: string;
+    sourceRoomId: string;
+    sourceSpot: string;
+    itemName: string;
+  } | null>(null);
+  const [dragOverTarget, setDragOverTarget] = useState<string | null>(null);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -914,22 +1046,140 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }
   };
 
-  const handleMoveConsumable = async (item: ConsumableItem, subLocation: string) => {
+  const getAvailableSpotsForRoom = (roomId: string, propertyId = selectedPropertyId): string[] => {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    const add = (raw?: string) => {
+      const value = (raw || '').trim();
+      if (!value) return;
+      const key = value.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      result.push(value);
+    };
+
+    const matchesProp = (propId: string) => propertyId === 'all' || propId === propertyId;
+    assets.forEach((a) => {
+      if (!matchesProp(a.propertyId)) return;
+      assetPlacementRows(a).forEach((p) => {
+        if (p.roomId === roomId) add(p.subLocation);
+      });
+    });
+    consumables.forEach((c) => {
+      if (!matchesProp(c.propertyId)) return;
+      consumablePlacementRows(c).forEach((p) => {
+        if (p.roomId === roomId) add(p.subLocation);
+      });
+    });
+    spots.forEach((s) => {
+      if (matchesProp(s.propertyId) && s.roomId === roomId) add(s.spotName);
+    });
+    (ROOM_SPOT_SUGGESTIONS[roomId] || ROOM_SPOT_SUGGESTIONS.default).forEach(add);
+    return result;
+  };
+
+  const handleMoveConsumable = async (item: ConsumableItem, subLocation: string, explicitRoomId?: string) => {
     const previous = consumables;
-    const roomId = item.activePlacementRoomId || item.roomId;
-    const placements = consumablePlacementRows(item).map((placement) => placement.roomId === roomId ? { ...placement, subLocation } : placement);
-    setConsumables((prev) => prev.map((current) => current.id === item.id ? { ...current, placements, subLocation: placements[0]?.subLocation || subLocation } : current));
+    const cleanSpot = subLocation.trim();
+    const roomId = explicitRoomId || item.activePlacementRoomId || item.roomId;
+    const placements = consumablePlacementRows(item).map((placement) =>
+      placement.roomId === roomId ? { ...placement, subLocation: cleanSpot } : placement
+    );
+    setConsumables((prev) =>
+      prev.map((current) =>
+        current.id === item.id
+          ? { ...current, placements, subLocation: placements[0]?.subLocation ?? cleanSpot }
+          : current
+      )
+    );
     try {
       const res = await fetch(`/api/consumables/${encodeURIComponent(item.id)}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subLocation, placements, placementRoomId: roomId })
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subLocation: cleanSpot, placements, placementRoomId: roomId })
       });
       if (!res.ok) throw new Error('Location update failed');
       const updated: ConsumableItem = await res.json();
-      setConsumables((prev) => prev.map((current) => current.id === item.id ? updated : current));
-      triggerToast(`Moved "${item.name}" to ${subLocation}`);
+      setConsumables((prev) => prev.map((current) => (current.id === item.id ? updated : current)));
+      triggerToast(
+        cleanSpot
+          ? `Moved "${item.name}" to ${cleanSpot}`
+          : `Moved "${item.name}" directly to ${getRoomName(roomId)}`
+      );
     } catch {
       setConsumables(previous);
       triggerToast('Failed to update item location');
+    }
+  };
+
+  const handleMoveAsset = async (item: AssetItem, subLocation: string, explicitRoomId?: string) => {
+    const previous = assets;
+    const cleanSpot = subLocation.trim();
+    const roomId = explicitRoomId || item.activePlacementRoomId || item.roomId;
+    const placements = assetPlacementRows(item).map((placement) =>
+      placement.roomId === roomId ? { ...placement, subLocation: cleanSpot } : placement
+    );
+    const firstPlacement = placements[0];
+    setAssets((prev) =>
+      prev.map((current) =>
+        current.id === item.id
+          ? {
+            ...current,
+            placements,
+            roomId: firstPlacement?.roomId || current.roomId,
+            subLocation: firstPlacement?.subLocation ?? cleanSpot,
+            condition: firstPlacement?.condition || current.condition
+          }
+          : current
+      )
+    );
+    try {
+      const res = await fetch(`/api/assets/${encodeURIComponent(item.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          placements,
+          subLocation: firstPlacement?.subLocation ?? cleanSpot
+        })
+      });
+      if (!res.ok) throw new Error('Location update failed');
+      const saved: AssetItem = await res.json();
+      setAssets((prev) => prev.map((current) => (current.id === item.id ? saved : current)));
+      triggerToast(
+        cleanSpot
+          ? `Moved "${item.name}" to ${cleanSpot}`
+          : `Moved "${item.name}" directly to ${getRoomName(roomId)}`
+      );
+    } catch {
+      setAssets(previous);
+      triggerToast('Failed to update item location');
+    }
+  };
+
+  const handleDropItemOnSpot = (e: React.DragEvent, targetSpot: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverTarget(null);
+    let payload = draggingItem;
+    if (!payload) {
+      try {
+        const raw = e.dataTransfer.getData('application/x-stockstay-item');
+        if (raw) payload = JSON.parse(raw);
+      } catch {
+        payload = null;
+      }
+    }
+    setDraggingItem(null);
+    if (!payload) return;
+    const cleanTarget = targetSpot.trim();
+    if (payload.sourceSpot.trim().toLowerCase() === cleanTarget.toLowerCase()) return;
+
+    if (payload.itemType === 'consumable') {
+      const item = consumables.find((c) => c.id === payload!.itemId);
+      if (item) void handleMoveConsumable(item, cleanTarget, payload.sourceRoomId);
+    } else {
+      const item = assets.find((a) => a.id === payload!.itemId);
+      if (item) void handleMoveAsset(item, cleanTarget, payload.sourceRoomId);
     }
   };
 
@@ -1008,7 +1258,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       const saved: AssetItem = await res.json();
       setAssets((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
       triggerToast(
-        `Updated "${saved.name}" (${saved.condition} • ${saved.subLocation})`
+        saved.subLocation
+          ? `Updated "${saved.name}" (${saved.condition} • ${saved.subLocation})`
+          : `Updated "${saved.name}" (${saved.condition})`
       );
     } catch {
       setAssets(previous);
@@ -1017,7 +1269,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   };
 
   const handleAddNewItem = async (type: 'consumable' | 'asset', payload: AddItemPayload) => {
-    const cleanSubLocation = (payload.subLocation || '').trim() || 'General Room Area';
+    const cleanSubLocation = (payload.subLocation || '').trim();
     try {
       if (type === 'consumable') {
         const res = await fetch('/api/consumables', {
@@ -1028,7 +1280,11 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         if (!res.ok) throw new Error('Failed to create consumable');
         const newCon: ConsumableItem = await res.json();
         setConsumables((prev) => [newCon, ...prev]);
-        triggerToast(`Added "${newCon.name}" to ${cleanSubLocation}`);
+        triggerToast(
+          cleanSubLocation
+            ? `Added "${newCon.name}" to ${cleanSubLocation}`
+            : `Added "${newCon.name}" to ${getRoomName(newCon.roomId)}`
+        );
       } else {
         const res = await fetch('/api/assets', {
           method: 'POST',
@@ -1038,7 +1294,11 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         if (!res.ok) throw new Error('Failed to create asset');
         const newAst: AssetItem = await res.json();
         setAssets((prev) => [newAst, ...prev]);
-        triggerToast(`Registered "${newAst.name}" under ${cleanSubLocation}`);
+        triggerToast(
+          cleanSubLocation
+            ? `Registered "${newAst.name}" under ${cleanSubLocation}`
+            : `Registered "${newAst.name}" in ${getRoomName(newAst.roomId)}`
+        );
       }
       setAddModalConfig(null);
     } catch {
@@ -1291,25 +1551,25 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     });
   }, [propertyConsumables, currentRoomObj, activeRoomId, activeSubSection, searchQuery, rooms]);
 
-  // Unique Spot / Furniture Zones in the active room (for filter chips)
+  // Unique Spot / Furniture Zones in the active room (for filter chips in flat views)
   const roomSpotChips = useMemo(() => {
     const counts: Record<string, number> = {};
     roomBaseAssets.forEach((a) => {
       if (activeRoomId === 'all') {
-        const uniqueSpots = new Set(assetPlacementRows(a).map((p) => p.subLocation || 'General Room Area'));
+        const uniqueSpots = new Set(assetPlacementRows(a).map((p) => (p.subLocation || '').trim()).filter(Boolean));
         uniqueSpots.forEach((spot) => { counts[spot] = (counts[spot] || 0) + 1; });
       } else {
-        const spot = a.subLocation || 'General Room Area';
-        counts[spot] = (counts[spot] || 0) + 1;
+        const spot = (a.subLocation || '').trim();
+        if (spot) counts[spot] = (counts[spot] || 0) + 1;
       }
     });
     roomBaseConsumables.forEach((c) => {
       if (activeRoomId === 'all') {
-        const uniqueSpots = new Set(consumablePlacementRows(c).map((p) => p.subLocation || 'General Room Area'));
+        const uniqueSpots = new Set(consumablePlacementRows(c).map((p) => (p.subLocation || '').trim()).filter(Boolean));
         uniqueSpots.forEach((spot) => { counts[spot] = (counts[spot] || 0) + 1; });
       } else {
-        const spot = c.subLocation || 'General Room Area';
-        counts[spot] = (counts[spot] || 0) + 1;
+        const spot = (c.subLocation || '').trim();
+        if (spot) counts[spot] = (counts[spot] || 0) + 1;
       }
     });
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
@@ -1320,8 +1580,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     if (selectedSpotFilter === 'ALL') return roomBaseAssets;
     return roomBaseAssets.filter((a) =>
       activeRoomId === 'all'
-        ? assetPlacementRows(a).some((p) => (p.subLocation || 'General Room Area') === selectedSpotFilter)
-        : (a.subLocation || 'General Room Area') === selectedSpotFilter
+        ? assetPlacementRows(a).some((p) => (p.subLocation || '').trim() === selectedSpotFilter)
+        : (a.subLocation || '').trim() === selectedSpotFilter
     );
   }, [roomBaseAssets, selectedSpotFilter, activeRoomId]);
 
@@ -1329,21 +1589,23 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     if (selectedSpotFilter === 'ALL') return roomBaseConsumables;
     return roomBaseConsumables.filter((c) =>
       activeRoomId === 'all'
-        ? consumablePlacementRows(c).some((p) => (p.subLocation || 'General Room Area') === selectedSpotFilter)
-        : (c.subLocation || 'General Room Area') === selectedSpotFilter
+        ? consumablePlacementRows(c).some((p) => (p.subLocation || '').trim() === selectedSpotFilter)
+        : (c.subLocation || '').trim() === selectedSpotFilter
     );
   }, [roomBaseConsumables, selectedSpotFilter, activeRoomId]);
 
-  // Spot-grouped structure for "Group by: Spot / Furniture" view
+  // Spot folders (non-empty spot) vs loose items linked directly to the room (empty spot)
   const groupedSpotSections = useMemo(() => {
     const map: Record<string, SpotGroup> = {};
     roomFilteredAssets.forEach((a) => {
-      const spot = a.subLocation || 'General Room Area';
+      const spot = (a.subLocation || '').trim();
+      if (!spot) return;
       if (!map[spot]) map[spot] = { spotName: spot, assets: [], consumables: [] };
       map[spot].assets.push(a);
     });
     roomFilteredConsumables.forEach((c) => {
-      const spot = c.subLocation || 'General Room Area';
+      const spot = (c.subLocation || '').trim();
+      if (!spot) return;
       if (!map[spot]) map[spot] = { spotName: spot, assets: [], consumables: [] };
       map[spot].consumables.push(c);
     });
@@ -1374,6 +1636,16 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     });
   }, [roomFilteredAssets, roomFilteredConsumables]);
 
+  const roomUnfiledAssets = useMemo(
+    () => roomFilteredAssets.filter((a) => !(a.subLocation || '').trim()),
+    [roomFilteredAssets]
+  );
+
+  const roomUnfiledConsumables = useMemo(
+    () => roomFilteredConsumables.filter((c) => !(c.subLocation || '').trim()),
+    [roomFilteredConsumables]
+  );
+
   const isRoomFolderMode = activeRoomId !== 'all' && groupBySpot;
   const isSearchingInRoom = searchQuery.trim().length > 0;
   const isShowingFolderContents =
@@ -1394,15 +1666,52 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   // REUSABLE CARD RENDERERS FOR ASSETS & CONSUMABLES
   // ============================================================================
   const renderAssetCard = (asset: AssetItem, _showSpotBadge = true) => {
-    const spots = ROOM_SPOT_SUGGESTIONS[asset.roomId] || ROOM_SPOT_SUGGESTIONS.default;
-    const locationOptions = spots.includes(asset.subLocation) ? spots : [asset.subLocation, ...spots];
+    const activeRoom = asset.activePlacementRoomId || asset.roomId;
+    const spotsForRoom = getAvailableSpotsForRoom(activeRoom, asset.propertyId);
+    const trimmedSpot = (asset.subLocation || '').trim();
+    const locationOptions = trimmedSpot && !spotsForRoom.includes(trimmedSpot)
+      ? [trimmedSpot, ...spotsForRoom]
+      : spotsForRoom;
     const placements = assetPlacementRows(asset);
     const totalAssetQty = placements.reduce((sum, placement) => sum + Math.max(1, Number(placement.quantity) || 1), 0);
+    const isDragging = draggingItem?.itemType === 'asset' && draggingItem.itemId === asset.id && draggingItem.sourceRoomId === activeRoom;
     return (
-      <article key={`${asset.id}-${asset.activePlacementRoomId || asset.roomId}`} onClick={() => setSelectedAsset(asset)}
-        className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors cursor-pointer shadow-2xs">
+      <article
+        key={`${asset.id}-${activeRoom}`}
+        draggable={activeRoomId !== 'all'}
+        onDragStart={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('input, select, button')) {
+            e.preventDefault();
+            return;
+          }
+          const payload = {
+            itemType: 'asset' as const,
+            itemId: asset.id,
+            sourceRoomId: activeRoom,
+            sourceSpot: trimmedSpot,
+            itemName: asset.name
+          };
+          setDraggingItem(payload);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-stockstay-item', JSON.stringify(payload));
+        }}
+        onDragEnd={() => {
+          setDraggingItem(null);
+          setDragOverTarget(null);
+        }}
+        onClick={() => setSelectedAsset(asset)}
+        className={`bg-white rounded-2xl border p-4 transition-all cursor-pointer shadow-2xs ${isDragging
+            ? 'opacity-50 scale-[0.98] border-indigo-400 ring-2 ring-indigo-200'
+            : 'border-slate-200 hover:border-slate-300'
+          }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
+            {activeRoomId !== 'all' && (
+              <span title="Drag to a folder" className="text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0 -ml-1">
+                <GripVertical className="w-3.5 h-3.5" />
+              </span>
+            )}
             <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-indigo-700 bg-indigo-50 border border-indigo-200">Fixed Asset</span>
             {(asset.placementQuantity || 1) > 1 && <span className="text-xs font-semibold text-slate-600">Qty {asset.placementQuantity}</span>}
             <span className="truncate text-xs text-slate-500">{asset.condition}</span>
@@ -1420,7 +1729,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(asset.propertyId)}</p>}
         <div className="mt-2 flex items-center gap-3">
-          {asset.photoDataUrl && <img src={asset.photoDataUrl} alt={asset.name} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
+          {asset.photoDataUrl && <img src={asset.photoDataUrl} alt={asset.name} draggable={false} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
           <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-[13px] leading-snug">{asset.name}</h3>
             <p className="mt-1 text-xs text-slate-500 truncate">{asset.brandModel} · Tag: {asset.serialId} · {formatINR(asset.purchaseCost)}</p>
@@ -1428,13 +1737,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         </div>
         <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
-          <select aria-label={`Location for ${asset.name}`} value={asset.subLocation}
-      onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === (asset.activePlacementRoomId || asset.roomId) ? { ...placement, subLocation: e.target.value } : placement), subLocation: e.target.value })}
+          <select aria-label={`Location for ${asset.name}`} value={trimmedSpot}
+            onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === activeRoom ? { ...placement, subLocation: e.target.value } : placement), subLocation: e.target.value })}
             className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
+            <option value="">No folder (room)</option>
             {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
           </select>
           <select aria-label={`Condition for ${asset.name}`} value={asset.condition}
-            onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === (asset.activePlacementRoomId || asset.roomId) ? { ...placement, condition: e.target.value } : placement), condition: e.target.value })}
+            onChange={(e) => handleUpdateAsset({ ...asset, placements: assetPlacementRows(asset).map((placement) => placement.roomId === activeRoom ? { ...placement, condition: e.target.value } : placement), condition: e.target.value })}
             className={`min-w-0 w-[8.5rem] rounded-lg border px-2.5 py-2 text-xs font-semibold ${asset.condition === 'Damaged' ? 'border-rose-200 bg-rose-50 text-rose-700' : asset.condition === 'Needs Repair' ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>
             {[...new Set(['Excellent', 'Good', 'Needs Repair', 'Damaged', asset.condition])].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
           </select>
@@ -1442,15 +1752,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
           {placements.map((placement, index) => {
             const qty = Math.max(1, Number(placement.quantity) || 1);
-            const isCurrentRoom = activeRoomId !== 'all' && placements.length > 1 && placement.roomId === (asset.activePlacementRoomId || asset.roomId);
+            const isCurrentRoom = activeRoomId !== 'all' && placements.length > 1 && placement.roomId === activeRoom;
             return (
               <span
                 key={`${placement.roomId}-${index}`}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium ${
-                  isCurrentRoom
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium ${isCurrentRoom
                     ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
                     : 'border-slate-200 bg-slate-50 text-slate-600'
-                }`}
+                  }`}
               >
                 <span className="truncate max-w-[10rem]">{getRoomName(placement.roomId)}</span>
                 <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-800 border border-slate-200/70 tabular-nums">
@@ -1472,13 +1781,49 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const renderConsumableCard = (item: ConsumableItem, _showSpotBadge = true) => {
     const placements = consumablePlacementRows(item);
     const activeRoom = item.activePlacementRoomId || item.roomId;
+    const trimmedSpot = (item.subLocation || '').trim();
+    const isDragging = draggingItem?.itemType === 'consumable' && draggingItem.itemId === item.id && draggingItem.sourceRoomId === activeRoom;
 
     return (
-      <article key={`${item.id}-${item.activePlacementRoomId || 'all'}`} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
+      <article
+        key={`${item.id}-${item.activePlacementRoomId || 'all'}`}
+        draggable={activeRoomId !== 'all'}
+        onDragStart={(e) => {
+          if ((e.target as HTMLElement | null)?.closest('input, select, button')) {
+            e.preventDefault();
+            return;
+          }
+          const payload = {
+            itemType: 'consumable' as const,
+            itemId: item.id,
+            sourceRoomId: activeRoom,
+            sourceSpot: trimmedSpot,
+            itemName: item.name
+          };
+          setDraggingItem(payload);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/x-stockstay-item', JSON.stringify(payload));
+        }}
+        onDragEnd={() => {
+          setDraggingItem(null);
+          setDragOverTarget(null);
+        }}
+        onClick={() => setSelectedConsumable(item)}
+        role="button"
+        tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedConsumable(item); } }}
-        className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer">
+        className={`bg-white rounded-2xl border p-4 transition-all shadow-2xs cursor-pointer ${isDragging
+            ? 'opacity-50 scale-[0.98] border-teal-400 ring-2 ring-teal-200'
+            : 'border-slate-200 hover:border-slate-300'
+          }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
+            {activeRoomId !== 'all' && (
+              <span title="Drag to a folder" className="text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0 -ml-1">
+                <GripVertical className="w-3.5 h-3.5" />
+              </span>
+            )}
             <span className="px-2.5 py-1 rounded-full text-[10px] uppercase tracking-wide font-bold text-teal-700 bg-teal-50 border border-teal-200">Consumable</span>
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -1494,7 +1839,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         </div>
         {selectedPropertyId === 'all' && <p className="mt-2 text-[11px] font-medium text-slate-500">{getPropertyBadgeName(item.propertyId)}</p>}
         <div className="mt-2 flex items-center gap-3">
-          {item.photoDataUrl && <img src={item.photoDataUrl} alt={item.name} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
+          {item.photoDataUrl && <img src={item.photoDataUrl} alt={item.name} draggable={false} className="h-16 w-16 shrink-0 rounded-xl border border-slate-200 object-cover" />}
           <div className="min-w-0">
             <h3 className="font-bold text-slate-900 text-[13px] leading-snug">{item.name}</h3>
             <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
@@ -1913,10 +2258,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 setAddModalConfig({
                   type: activeSubSection === 'assets' ? 'asset' : 'consumable',
                   roomId: activeView === 'room' ? activeRoomId : visibleRooms[0]?.id || 'living',
-                  subLocation:
-                    selectedSpotFilter !== 'ALL'
-                      ? selectedSpotFilter
-                      : (ROOM_SPOT_SUGGESTIONS[activeRoomId] || ROOM_SPOT_SUGGESTIONS.default)[0]
+                  subLocation: selectedSpotFilter !== 'ALL' ? selectedSpotFilter : ''
                 })
               }
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold shadow-sm shadow-indigo-600/25 transition-all cursor-pointer shrink-0"
@@ -2026,7 +2368,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                         className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-[13px] text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none" />
                     </label>
                     {/* Expand / Collapse All Spot Folders button */}
-                    {isRoomFolderMode && (groupedSpotSections.length > 0 || isShowingFolderContents) && (
+                    {isRoomFolderMode && (groupedSpotSections.length > 0 || roomUnfiledAssets.length + roomUnfiledConsumables.length > 0 || isShowingFolderContents) && (
                       <button
                         type="button"
                         onClick={handleToggleExpandAllSpots}
@@ -2090,15 +2432,15 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                   const activeSpotGroup =
                     selectedSpotFilter !== 'ALL'
                       ? groupedSpotSections.find((g) => g.spotName === selectedSpotFilter) ?? {
-                          spotName: selectedSpotFilter,
-                          assets: [],
-                          consumables: [],
-                          totalItems: 0,
-                          assetValue: 0,
-                          lowStockCount: 0,
-                          issueAssetsCount: 0,
-                          itemPhotos: [] as string[]
-                        }
+                        spotName: selectedSpotFilter,
+                        assets: [],
+                        consumables: [],
+                        totalItems: 0,
+                        assetValue: 0,
+                        lowStockCount: 0,
+                        issueAssetsCount: 0,
+                        itemPhotos: [] as string[]
+                      }
                       : null;
 
                   const openEditFolderModal = (group: (typeof groupedSpotSections)[number]) => {
@@ -2131,11 +2473,22 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             <button
                               type="button"
                               onClick={handleBackToFolders}
+                              onDragOver={(e) => {
+                                if (!draggingItem || !draggingItem.sourceSpot) return;
+                                e.preventDefault();
+                                e.dataTransfer.dropEffect = 'move';
+                                setDragOverTarget('__ROOT__');
+                              }}
+                              onDragLeave={() => setDragOverTarget((cur) => (cur === '__ROOT__' ? null : cur))}
+                              onDrop={(e) => handleDropItemOnSpot(e, '')}
                               aria-label="Back to room folders"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shrink-0"
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer shrink-0 ${dragOverTarget === '__ROOT__'
+                                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-2 ring-indigo-300'
+                                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
+                                }`}
                             >
                               <ArrowLeft className="w-3.5 h-3.5" />
-                              <span>Back</span>
+                              <span>{dragOverTarget === '__ROOT__' ? 'Move to room' : 'Back'}</span>
                             </button>
 
                             <span className="hidden sm:block h-5 w-px bg-slate-200 shrink-0" />
@@ -2144,7 +2497,18 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                               <button
                                 type="button"
                                 onClick={handleBackToFolders}
-                                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs sm:text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                                onDragOver={(e) => {
+                                  if (!draggingItem || !draggingItem.sourceSpot) return;
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  setDragOverTarget('__ROOT__');
+                                }}
+                                onDragLeave={() => setDragOverTarget((cur) => (cur === '__ROOT__' ? null : cur))}
+                                onDrop={(e) => handleDropItemOnSpot(e, '')}
+                                className={`inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs sm:text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${dragOverTarget === '__ROOT__'
+                                    ? 'bg-indigo-100 text-indigo-800 ring-2 ring-indigo-400'
+                                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+                                  }`}
                               >
                                 <RoomIcon type={currentRoomObj.icon} className="w-3.5 h-3.5 text-slate-400" />
                                 <span>{currentRoomObj.name}</span>
@@ -2281,7 +2645,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                           )}
                         </div>
 
-                        {groupedSpotSections.length === 0 ? (
+                        {groupedSpotSections.length === 0 && roomUnfiledAssets.length + roomUnfiledConsumables.length === 0 ? (
                           <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
                             <p className="text-sm font-semibold text-slate-700">
                               No matching items found in {currentRoomObj.name}
@@ -2291,8 +2655,25 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                           <div className="space-y-6">
                             {groupedSpotSections.map((group) => {
                               const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
+                              const isDropTarget = dragOverTarget === `spot::${group.spotName}`;
                               return (
-                                <section key={group.spotName} className="space-y-3">
+                                <section
+                                  key={group.spotName}
+                                  className={`space-y-3 rounded-2xl transition-all ${isDropTarget ? 'ring-2 ring-indigo-400 bg-indigo-50/40 p-2 -m-2' : ''
+                                    }`}
+                                  onDragOver={(e) => {
+                                    if (!draggingItem || draggingItem.sourceSpot.toLowerCase() === group.spotName.toLowerCase()) return;
+                                    e.preventDefault();
+                                    e.dataTransfer.dropEffect = 'move';
+                                    setDragOverTarget(`spot::${group.spotName}`);
+                                  }}
+                                  onDragLeave={(e) => {
+                                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                      setDragOverTarget((cur) => (cur === `spot::${group.spotName}` ? null : cur));
+                                    }
+                                  }}
+                                  onDrop={(e) => handleDropItemOnSpot(e, group.spotName)}
+                                >
                                   {/* Lightweight folder section header (no heavy box around items) */}
                                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
                                     <button
@@ -2318,6 +2699,11 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                       <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 shrink-0">
                                         {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
                                       </span>
+                                      {isDropTarget && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white shrink-0">
+                                          Drop to move here
+                                        </span>
+                                      )}
                                       {group.issueAssetsCount > 0 && (
                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 shrink-0">
                                           {group.issueAssetsCount} Needs Repair
@@ -2356,18 +2742,75 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                 </section>
                               );
                             })}
+
+                            {(roomUnfiledAssets.length + roomUnfiledConsumables.length > 0 || (draggingItem && draggingItem.sourceSpot)) && (
+                              <section
+                                className={`space-y-3 rounded-2xl transition-all ${dragOverTarget === '__ROOT__'
+                                    ? 'ring-2 ring-indigo-400 bg-indigo-50/40 p-2 -m-2'
+                                    : ''
+                                  }`}
+                                onDragOver={(e) => {
+                                  if (!draggingItem || !draggingItem.sourceSpot) return;
+                                  e.preventDefault();
+                                  e.dataTransfer.dropEffect = 'move';
+                                  setDragOverTarget('__ROOT__');
+                                }}
+                                onDragLeave={(e) => {
+                                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                    setDragOverTarget((cur) => (cur === '__ROOT__' ? null : cur));
+                                  }
+                                }}
+                                onDrop={(e) => handleDropItemOnSpot(e, '')}
+                              >
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                                  <div className="inline-flex items-center gap-2">
+                                    <RoomIcon type={currentRoomObj.icon} className="w-4 h-4 text-slate-500" />
+                                    <h2 className="font-bold text-slate-900 text-sm">
+                                      Directly in {currentRoomObj.name}
+                                    </h2>
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">
+                                      {roomUnfiledAssets.length + roomUnfiledConsumables.length}
+                                    </span>
+                                    {dragOverTarget === '__ROOT__' && (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-600 text-white">
+                                        Drop to unlink from folder
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => openAddToSpotModal('')}
+                                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    <span>Add</span>
+                                  </button>
+                                </div>
+                                {roomUnfiledAssets.length + roomUnfiledConsumables.length === 0 ? (
+                                  <div className="rounded-xl border border-dashed border-slate-300 bg-white/70 p-4 text-center text-xs text-slate-500">
+                                    Drop an item here to keep it directly in {currentRoomObj.name} without a folder.
+                                  </div>
+                                ) : (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                    {roomUnfiledAssets.map((asset) => renderAssetCard(asset, false))}
+                                    {roomUnfiledConsumables.map((con) => renderConsumableCard(con, false))}
+                                  </div>
+                                )}
+                              </section>
+                            )}
                           </div>
                         )}
                       </div>
                     );
                   }
 
-                  // Level 1: Room Root — Clean Folder Grid
+                  // Level 1: Room Root — Spot Folders Grid + Unfiled Room Items
+                  const unfiledCount = roomUnfiledAssets.length + roomUnfiledConsumables.length;
                   return (
-                    <div className="space-y-3">
+                    <div className="space-y-5">
                       <nav
                         aria-label="Folder breadcrumbs"
-                        className="flex items-center justify-between gap-2 px-1 text-xs sm:text-[13px] text-slate-500"
+                        className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs sm:text-[13px] text-slate-500"
                       >
                         <div className="inline-flex items-center gap-1.5 min-w-0">
                           <RoomIcon type={currentRoomObj.icon} className="w-4 h-4 text-indigo-500 shrink-0" />
@@ -2381,118 +2824,176 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             {totalRoomItems} {totalRoomItems === 1 ? 'item' : 'items'}
                           </span>
                         </div>
+                        {groupedSpotSections.length > 0 && unfiledCount > 0 && (
+                          <span className="text-[11px] text-slate-400">
+                            Drag any item onto a folder to organize it
+                          </span>
+                        )}
                       </nav>
 
-                      {groupedSpotSections.length === 0 ? (
+                      {groupedSpotSections.length === 0 && unfiledCount === 0 ? (
                         <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
                           <Folder className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                           <p className="text-sm font-semibold text-slate-700">
-                            No spot folders yet in {currentRoomObj.name}
+                            No items yet in {currentRoomObj.name}
                           </p>
                           <button
-                            onClick={() => openAddToSpotModal((ROOM_SPOT_SUGGESTIONS[currentRoomObj.id] || ROOM_SPOT_SUGGESTIONS.default)[0])}
+                            onClick={() => openAddToSpotModal('')}
                             className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" /> Add item to this room
                           </button>
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 items-start">
-                          {groupedSpotSections.map((group) => {
-                            const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
-                            const customPhoto = spotMeta?.photoDataUrl;
+                        <>
+                          {groupedSpotSections.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 items-start">
+                              {groupedSpotSections.map((group) => {
+                                const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
+                                const customPhoto = spotMeta?.photoDataUrl;
+                                const dropKey = `spot::${group.spotName}`;
+                                const isDropTarget = dragOverTarget === dropKey;
 
-                            return (
-                              <div
-                                key={group.spotName}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => handleOpenSpotFolder(group.spotName)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    handleOpenSpotFolder(group.spotName);
-                                  }
-                                }}
-                                className="group cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-2xl"
-                              >
-                                {/* Folder Tab Lip */}
-                                <div className="ml-3 h-2.5 w-20 rounded-t-lg border border-b-0 border-slate-200 bg-slate-100/90 group-hover:bg-indigo-50 group-hover:border-indigo-200 transition-colors" />
-                                <div className="bg-white rounded-2xl rounded-tl-sm border border-slate-200 group-hover:border-indigo-300 group-hover:shadow-md overflow-hidden shadow-2xs transition-all">
-                                  {/* Folder Preview Area: Custom photo or 4-item collage */}
+                                return (
                                   <div
-                                    className="relative h-36 w-full overflow-hidden border-b border-slate-100 bg-slate-100"
-                                    style={{ height: 144 }}
+                                    key={group.spotName}
+                                    role="button"
+                                    tabIndex={0}
+                                    onClick={() => handleOpenSpotFolder(group.spotName)}
+                                    onDragOver={(e) => {
+                                      if (!draggingItem || draggingItem.sourceSpot.toLowerCase() === group.spotName.toLowerCase()) return;
+                                      e.preventDefault();
+                                      e.dataTransfer.dropEffect = 'move';
+                                      setDragOverTarget(dropKey);
+                                    }}
+                                    onDragLeave={(e) => {
+                                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                        setDragOverTarget((cur) => (cur === dropKey ? null : cur));
+                                      }
+                                    }}
+                                    onDrop={(e) => handleDropItemOnSpot(e, group.spotName)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        handleOpenSpotFolder(group.spotName);
+                                      }
+                                    }}
+                                    className={`group cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-2xl transition-transform ${isDropTarget ? 'scale-[1.02]' : ''
+                                      }`}
                                   >
-                                    <SpotFolderThumbnail
-                                      customPhoto={customPhoto}
-                                      itemPhotos={group.itemPhotos}
-                                      spotName={group.spotName}
+                                    {/* Folder Tab Lip */}
+                                    <div
+                                      className={`ml-3 h-2.5 w-20 rounded-t-lg border border-b-0 transition-colors ${isDropTarget
+                                          ? 'bg-indigo-100 border-indigo-400'
+                                          : 'border-slate-200 bg-slate-100/90 group-hover:bg-indigo-50 group-hover:border-indigo-200'
+                                        }`}
                                     />
-                                    {(group.issueAssetsCount > 0 || group.lowStockCount > 0) && (
-                                      <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
-                                        {group.issueAssetsCount > 0 && (
-                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-sm">
-                                            {group.issueAssetsCount} Needs Repair
-                                          </span>
-                                        )}
-                                        {group.lowStockCount > 0 && (
-                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm">
-                                            {group.lowStockCount} Low Stock
-                                          </span>
-                                        )}
-                                      </div>
-                                    )}
-                                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900/70 text-white backdrop-blur-xs">
-                                      {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
-                                    </span>
-                                  </div>
-
-                                  {/* Folder Footer */}
-                                  <div className="p-3.5">
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="flex items-center gap-2 min-w-0">
-                                        <Folder className="w-4 h-4 text-indigo-600 shrink-0 fill-indigo-100" />
-                                        <h2 className="font-bold text-slate-900 text-sm truncate">
-                                          {group.spotName}
-                                        </h2>
-                                      </div>
+                                    <div
+                                      className={`bg-white rounded-2xl rounded-tl-sm border overflow-hidden transition-all ${isDropTarget
+                                          ? 'border-indigo-500 ring-2 ring-indigo-300 shadow-lg bg-indigo-50/40'
+                                          : 'border-slate-200 group-hover:border-indigo-300 group-hover:shadow-md shadow-2xs'
+                                        }`}
+                                    >
+                                      {/* Folder Preview Area: Custom photo or 4-item collage */}
                                       <div
-                                        className="flex items-center gap-1 shrink-0"
-                                        onClick={(e) => e.stopPropagation()}
+                                        className="relative h-36 w-full overflow-hidden border-b border-slate-100 bg-slate-100"
+                                        style={{ height: 144 }}
                                       >
-                                        <button
-                                          type="button"
-                                          onClick={() => openEditFolderModal(group)}
-                                          title={`Edit ${group.spotName} folder`}
-                                          aria-label={`Edit ${group.spotName} folder`}
-                                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                                        >
-                                          <Pencil className="w-3.5 h-3.5" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => openAddToSpotModal(group.spotName)}
-                                          title={`Add item to ${group.spotName}`}
-                                          aria-label={`Add item to ${group.spotName}`}
-                                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
-                                        >
-                                          <Plus className="w-3.5 h-3.5" />
-                                        </button>
+                                        <SpotFolderThumbnail
+                                          customPhoto={customPhoto}
+                                          itemPhotos={group.itemPhotos}
+                                          spotName={group.spotName}
+                                        />
+                                        {isDropTarget && (
+                                          <div className="absolute inset-0 bg-indigo-600/35 backdrop-blur-[1px] flex items-center justify-center">
+                                            <span className="px-3 py-1.5 rounded-full bg-indigo-600 text-white text-xs font-bold shadow-md">
+                                              Drop to move here
+                                            </span>
+                                          </div>
+                                        )}
+                                        {!isDropTarget && (group.issueAssetsCount > 0 || group.lowStockCount > 0) && (
+                                          <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                                            {group.issueAssetsCount > 0 && (
+                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-sm">
+                                                {group.issueAssetsCount} Needs Repair
+                                              </span>
+                                            )}
+                                            {group.lowStockCount > 0 && (
+                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm">
+                                                {group.lowStockCount} Low Stock
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900/70 text-white backdrop-blur-xs">
+                                          {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
+                                        </span>
+                                      </div>
+
+                                      {/* Folder Footer */}
+                                      <div className="p-3.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <Folder className="w-4 h-4 text-indigo-600 shrink-0 fill-indigo-100" />
+                                            <h2 className="font-bold text-slate-900 text-sm truncate">
+                                              {group.spotName}
+                                            </h2>
+                                          </div>
+                                          <div
+                                            className="flex items-center gap-1 shrink-0"
+                                            onClick={(e) => e.stopPropagation()}
+                                          >
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditFolderModal(group)}
+                                              title={`Edit ${group.spotName} folder`}
+                                              aria-label={`Edit ${group.spotName} folder`}
+                                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => openAddToSpotModal(group.spotName)}
+                                              title={`Add item to ${group.spotName}`}
+                                              aria-label={`Add item to ${group.spotName}`}
+                                              className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                            >
+                                              <Plus className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                        <p className="mt-1 text-[11px] text-slate-500 truncate">
+                                          {group.assets.length} {group.assets.length === 1 ? 'Asset' : 'Assets'}
+                                          {group.assetValue > 0 ? ` (${formatINR(group.assetValue)})` : ''}
+                                          {' · '}
+                                          {group.consumables.length} {group.consumables.length === 1 ? 'Consumable' : 'Consumables'}
+                                        </p>
                                       </div>
                                     </div>
-                                    <p className="mt-1 text-[11px] text-slate-500 truncate">
-                                      {group.assets.length} {group.assets.length === 1 ? 'Asset' : 'Assets'}
-                                      {group.assetValue > 0 ? ` (${formatINR(group.assetValue)})` : ''}
-                                      {' · '}
-                                      {group.consumables.length} {group.consumables.length === 1 ? 'Consumable' : 'Consumables'}
-                                    </p>
                                   </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Loose items linked directly to this room (no spot folder) */}
+                          {unfiledCount > 0 && (
+                            <section className="space-y-3">
+                              {groupedSpotSections.length > 0 && (
+                                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200/80">
+                                  <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                                    Items in {currentRoomObj.name} ({unfiledCount})
+                                  </span>
                                 </div>
+                              )}
+                              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                {roomUnfiledAssets.map((asset) => renderAssetCard(asset, false))}
+                                {roomUnfiledConsumables.map((con) => renderConsumableCard(con, false))}
                               </div>
-                            );
-                          })}
-                        </div>
+                            </section>
+                          )}
+                        </>
                       )}
                     </div>
                   );
@@ -2570,7 +3071,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                           <button type="button" onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
                             className="min-w-0 text-left">
                             <span className="block truncate text-xs sm:text-sm font-semibold text-slate-900">{item.name}</span>
-                            <span className="mt-0.5 block truncate text-[11px] sm:text-xs text-slate-500">{getRoomName(item.roomId)} · {item.subLocation || 'General Room Area'} ({item.currentQty}/{item.parLevel} {item.unit})</span>
+                            <span className="mt-0.5 block truncate text-[11px] sm:text-xs text-slate-500">{getRoomName(item.roomId)}{item.subLocation ? ` · ${item.subLocation}` : ''} ({item.currentQty}/{item.parLevel} {item.unit})</span>
                           </button>
                           <button type="button" onClick={() => handleRestockToPar(item.id)}
                             className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
@@ -2684,9 +3185,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                           <p className="mt-0.5 text-xs sm:text-sm text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                             <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
                               className="hover:text-indigo-700 hover:underline cursor-pointer">{getRoomName(item.roomId)}</button>
-                            <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
-                            <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation || 'ALL')}
-                              className="font-medium text-indigo-600 hover:underline cursor-pointer">{item.subLocation || 'General Room Area'}</button>
+                            {item.subLocation && (
+                              <>
+                                <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
+                                <button onClick={() => handleSelectRoomSubsection(item.roomId, 'consumables', item.subLocation)}
+                                  className="font-medium text-indigo-600 hover:underline cursor-pointer">{item.subLocation}</button>
+                              </>
+                            )}
                             {selectedPropertyId === 'all' && <span>· {getPropertyBadgeName(item.propertyId)}</span>}
                             <span>· Have {item.currentQty}, Par {item.parLevel} {item.unit}</span>
                           </p>
@@ -2753,7 +3258,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               <div className="min-w-0">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">Item Audit Trail</span>
                 <h2 className="mt-1 truncate text-lg font-bold text-slate-900">{auditDrawerItem.name}</h2>
-                <p className="mt-0.5 text-sm text-slate-500">Current Spot: {auditDrawerItem.subLocation || 'General Room Area'}</p>
+                <p className="mt-0.5 text-sm text-slate-500">Current Spot: {auditDrawerItem.subLocation || 'Linked directly to room'}</p>
               </div>
               <button type="button" aria-label="Close audit history" onClick={() => setAuditDrawerItem(null)}
                 className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
@@ -2811,6 +3316,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         <AssetDetailModal
           asset={selectedAsset}
           rooms={rooms.filter((room) => room.properties.includes(selectedAsset.propertyId))}
+          getRoomSpots={(roomId) => getAvailableSpotsForRoom(roomId, selectedAsset.propertyId)}
           onClose={() => setSelectedAsset(null)}
           onSave={handleUpdateAsset}
         />
@@ -2819,6 +3325,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         <ConsumableDetailModal
           item={selectedConsumable}
           rooms={rooms.filter((room) => room.properties.includes(selectedConsumable.propertyId))}
+          getRoomSpots={(roomId) => getAvailableSpotsForRoom(roomId, selectedConsumable.propertyId)}
           onClose={() => setSelectedConsumable(null)}
           onSave={handleUpdateConsumable}
         />
@@ -2831,6 +3338,12 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           defaultType={addModalConfig.type}
           defaultRoomId={addModalConfig.roomId}
           defaultSubLocation={addModalConfig.subLocation}
+          getRoomSpots={(roomId) =>
+            getAvailableSpotsForRoom(
+              roomId,
+              selectedPropertyId === 'all' ? (properties[0]?.id || 'prop-1') : selectedPropertyId
+            )
+          }
           onClose={() => setAddModalConfig(null)}
           onAdd={handleAddNewItem}
         />
@@ -2876,11 +3389,13 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 function ConsumableDetailModal({
   item,
   rooms,
+  getRoomSpots,
   onClose,
   onSave
 }: {
   item: ConsumableItem;
   rooms: RoomDef[];
+  getRoomSpots: (roomId: string) => string[];
   onClose: () => void;
   onSave: (updatedItem: ConsumableItem) => Promise<void>;
 }) {
@@ -2907,8 +3422,8 @@ function ConsumableDetailModal({
       await onSave({
         ...item,
         name: name.trim(), roomId: placements[0]?.roomId || item.roomId,
-        subLocation: placements[0]?.subLocation || item.subLocation || 'General Room Area',
-        placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
+        subLocation: (placements[0]?.subLocation ?? '').trim(),
+        placements: placements.map((placement) => ({ ...placement, subLocation: (placement.subLocation ?? '').trim(), currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
         currentQty, parLevel: Math.max(1, parLevel),
         unit: unit.trim() || 'pcs', unitCost: Math.max(0, unitCost),
         photoDataUrl, removePhoto
@@ -2940,14 +3455,23 @@ function ConsumableDetailModal({
             setPhotoDataUrl(photo);
             setRemovePhoto(!photo && Boolean(item.photoDataUrl));
           }} />
-          <section className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2">
-            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room quantities</h4><p className="text-[11px] text-slate-500">Track this item in several rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || item.roomId, subLocation: 'General Room Area', currentQty: 0 }])} className="rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800">+ Add room</button></div>
-            {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-[1fr_1fr_5rem_auto] gap-2 items-end">
-              <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
-              <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
-              <label className="text-[11px] font-semibold text-slate-600">Count<input type="number" min="0" value={placement.currentQty} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, currentQty: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
-              <button type="button" aria-label="Remove room" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mb-0.5 rounded-lg px-2 py-2 text-slate-500 hover:bg-white disabled:opacity-30"><X className="h-4 w-4" /></button>
-            </div>)}
+          <section className="rounded-xl border border-teal-200 bg-teal-50/40 p-3 space-y-2.5">
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room quantities</h4><p className="text-[11px] text-slate-500">Pick a spot tag to put it in a folder, or leave unselected for the room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || item.roomId, subLocation: '', currentQty: 0 }])} className="rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-teal-800">+ Add room</button></div>
+            {placements.map((placement, index) => (
+              <div key={`${placement.roomId}-${index}`} className="rounded-xl border border-teal-100 bg-white p-2.5 space-y-2">
+                <div className="grid grid-cols-[1fr_5.5rem_auto] gap-2 items-end">
+                  <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value, subLocation: '' } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+                  <label className="text-[11px] font-semibold text-slate-600">Count<input type="number" min="0" value={placement.currentQty} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, currentQty: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs" /></label>
+                  <button type="button" aria-label="Remove room" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mb-0.5 rounded-lg px-2 py-2 text-slate-500 hover:bg-slate-50 disabled:opacity-30"><X className="h-4 w-4" /></button>
+                </div>
+                <SpotTagPicker
+                  accent="teal"
+                  availableSpots={getRoomSpots(placement.roomId)}
+                  selectedSpot={placement.subLocation || ''}
+                  onSelect={(spot) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: spot } : row))}
+                />
+              </div>
+            ))}
           </section>
           <div className="grid grid-cols-2 sm:grid-cols-[0.85fr_1.35fr_0.85fr_0.95fr] gap-3">
             <label className="text-xs font-semibold text-slate-700">Current Qty
@@ -3009,11 +3533,13 @@ function ConsumableDetailModal({
 function AssetDetailModal({
   asset,
   rooms,
+  getRoomSpots,
   onClose,
   onSave
 }: {
   asset: AssetItem;
   rooms: RoomDef[];
+  getRoomSpots: (roomId: string) => string[];
   onClose: () => void;
   onSave: (updatedAsset: AssetItem) => void;
 }) {
@@ -3022,10 +3548,10 @@ function AssetDetailModal({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
-  const [placements, setPlacements] = useState(() => asset.placements?.length ? asset.placements : [{ roomId: asset.roomId, subLocation: asset.subLocation, condition: asset.condition, quantity: 1 }]);
+  const [placements, setPlacements] = useState(() => asset.placements?.length ? asset.placements : [{ roomId: asset.roomId, subLocation: asset.subLocation ?? '', condition: asset.condition, quantity: 1 }]);
   const [condition, setCondition] = useState(asset.condition);
   const [roomId, setRoomId] = useState(asset.roomId);
-  const [subLocation, setSubLocation] = useState(asset.subLocation || 'General Room Area');
+  const [subLocation, setSubLocation] = useState(asset.subLocation ?? '');
   const [name, setName] = useState(asset.name);
   const [brandModel, setBrandModel] = useState(asset.brandModel);
   const [purchaseDate, setPurchaseDate] = useState(asset.purchaseDate);
@@ -3057,8 +3583,8 @@ function AssetDetailModal({
       serialId,
       condition: placements[0]?.condition || condition,
       roomId: placements[0]?.roomId || roomId,
-      subLocation: placements[0]?.subLocation || subLocation.trim() || 'General Room Area',
-      placements: placements.map((placement) => ({ ...placement, subLocation: placement.subLocation.trim() || 'General Room Area', quantity: Math.max(1, Number(placement.quantity) || 1) })),
+      subLocation: (placements[0]?.subLocation ?? subLocation).trim(),
+      placements: placements.map((placement) => ({ ...placement, subLocation: (placement.subLocation ?? '').trim(), quantity: Math.max(1, Number(placement.quantity) || 1) })),
       notes,
       repairEstimate: Number(repairEstimate),
       photoDataUrl, removePhoto
@@ -3112,14 +3638,24 @@ function AssetDetailModal({
           }} />
 
           {/* Room & Spot / Furniture Placement */}
-          <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2">
-            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Set quantity and condition for each room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || asset.roomId, subLocation: 'General Room Area', condition: 'Good', quantity: 1 }])} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
-            {placements.map((placement, index) => <div key={`${placement.roomId}-${index}`} className="grid grid-cols-2 gap-2 rounded-lg bg-white p-2 sm:grid-cols-4">
-              <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
-              <label className="text-[11px] font-semibold text-slate-600">Spot<input value={placement.subLocation} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
-              <label className="text-[11px] font-semibold text-slate-600">Qty<input type="number" min="1" value={placement.quantity} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, quantity: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
-              <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, condition: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select><button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mt-1 text-[11px] text-rose-700 disabled:opacity-30">Remove placement</button></label>
-            </div>)}
+          <section className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2.5">
+            <div className="flex items-center justify-between"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Pick a spot tag to put it in a folder, or leave unselected for the room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: rooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || rooms[0]?.id || asset.roomId, subLocation: '', condition: 'Good', quantity: 1 }])} className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
+            {placements.map((placement, index) => (
+              <div key={`${placement.roomId}-${index}`} className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1.4fr_5.5rem_1fr_auto] items-end">
+                  <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, roomId: e.target.value, subLocation: '' } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
+                  <label className="text-[11px] font-semibold text-slate-600">Qty<input type="number" min="1" value={placement.quantity} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, quantity: Number(e.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs" /></label>
+                  <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(e) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, condition: e.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select></label>
+                  <button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mb-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-30">Remove</button>
+                </div>
+                <SpotTagPicker
+                  accent="indigo"
+                  availableSpots={getRoomSpots(placement.roomId)}
+                  selectedSpot={placement.subLocation || ''}
+                  onSelect={(spot) => setPlacements((rows) => rows.map((row, i) => i === index ? { ...row, subLocation: spot } : row))}
+                />
+              </div>
+            ))}
           </section>
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -3179,6 +3715,7 @@ function AddItemModal({
   defaultType,
   defaultRoomId,
   defaultSubLocation,
+  getRoomSpots,
   onClose,
   onAdd
 }: {
@@ -3187,6 +3724,7 @@ function AddItemModal({
   defaultType?: 'asset' | 'consumable';
   defaultRoomId?: string;
   defaultSubLocation?: string;
+  getRoomSpots: (roomId: string) => string[];
   onClose: () => void;
   onAdd: (type: 'consumable' | 'asset', payload: AddItemPayload) => Promise<void>;
 }) {
@@ -3198,8 +3736,8 @@ function AddItemModal({
   }, [onClose, isSaving]);
   const [itemType, setItemType] = useState<'consumable' | 'asset'>(defaultType || 'consumable');
   const propertyId = defaultPropertyId;
-  const initialRoomId = defaultRoomId || rooms.find((room) => room.properties.includes(propertyId))?.id || 'master-bed';
-  const initialSubLocation = defaultSubLocation || (ROOM_SPOT_SUGGESTIONS[initialRoomId] || ROOM_SPOT_SUGGESTIONS.default)[0];
+  const initialRoomId = defaultRoomId && defaultRoomId !== 'all' ? defaultRoomId : rooms.find((room) => room.properties.includes(propertyId))?.id || 'master-bed';
+  const initialSubLocation = (defaultSubLocation || '').trim();
   const [placements, setPlacements] = useState(() => [{ roomId: initialRoomId, subLocation: initialSubLocation, currentQty: 1, quantity: 1, condition: 'Excellent' }]);
   const [name, setName] = useState('');
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>();
@@ -3222,10 +3760,10 @@ function AddItemModal({
       if (!raw) return;
       const saved = JSON.parse(raw) as Record<string, unknown>;
       if (typeof saved.itemType === 'string' && (saved.itemType === 'asset' || saved.itemType === 'consumable')) setItemType(saved.itemType);
-      if (Array.isArray(saved.placements)) {
+      if (Array.isArray(saved.placements) && !initialSubLocation) {
         const restoredPlacements = saved.placements.filter((placement): placement is Record<string, unknown> => Boolean(placement && typeof placement === 'object')).map((placement) => {
           const roomId = typeof placement.roomId === 'string' && rooms.some((room) => room.id === placement.roomId && room.properties.includes(propertyId)) ? placement.roomId : initialRoomId;
-          return { roomId, subLocation: typeof placement.subLocation === 'string' ? placement.subLocation : initialSubLocation, currentQty: typeof placement.currentQty === 'number' ? placement.currentQty : 1, quantity: typeof placement.quantity === 'number' ? placement.quantity : 1, condition: typeof placement.condition === 'string' ? placement.condition : 'Excellent' };
+          return { roomId, subLocation: typeof placement.subLocation === 'string' ? placement.subLocation : '', currentQty: typeof placement.currentQty === 'number' ? placement.currentQty : 1, quantity: typeof placement.quantity === 'number' ? placement.quantity : 1, condition: typeof placement.condition === 'string' ? placement.condition : 'Excellent' };
         });
         if (restoredPlacements.length) setPlacements(restoredPlacements);
       }
@@ -3258,31 +3796,31 @@ function AddItemModal({
       } catch { /* The dialog still works if browser storage is unavailable. */ }
       if (itemType === 'consumable') {
         await onAdd('consumable', {
-        propertyId,
-        roomId,
-        subLocation,
-        placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim() || 'General Room Area', currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
-        name,
-        photoDataUrl,
-        currentQty,
-        parLevel,
-        unit,
-        unitCost
+          propertyId,
+          roomId,
+          subLocation: subLocation.trim(),
+          placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim(), currentQty: Math.max(0, Number(placement.currentQty) || 0) })),
+          name,
+          photoDataUrl,
+          currentQty,
+          parLevel,
+          unit,
+          unitCost
         });
       } else {
         await onAdd('asset', {
-        propertyId,
-        roomId,
-        subLocation,
-        placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim() || 'General Room Area', condition: placement.condition, quantity: Math.max(1, Number(placement.quantity) || 1) })),
-        name,
-        photoDataUrl,
-        brandModel,
-        purchaseDate,
-        purchaseCost,
-        warrantyExpiry,
-        condition: placements[0]?.condition || 'Excellent',
-        notes
+          propertyId,
+          roomId,
+          subLocation: subLocation.trim(),
+          placements: placements.map((placement) => ({ roomId: placement.roomId, subLocation: placement.subLocation.trim(), condition: placement.condition, quantity: Math.max(1, Number(placement.quantity) || 1) })),
+          name,
+          photoDataUrl,
+          brandModel,
+          purchaseDate,
+          purchaseCost,
+          warrantyExpiry,
+          condition: placements[0]?.condition || 'Excellent',
+          notes
         });
       }
     } finally {
@@ -3352,20 +3890,23 @@ function AddItemModal({
           }} />
 
           <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-3"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Assign quantities and spots in one or more rooms.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: availableRooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || availableRooms[0]?.id || initialRoomId, subLocation: 'General Room Area', currentQty: 0, quantity: 1, condition: 'Excellent' }])} className="shrink-0 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
-            {placements.map((placement, index) => {
-              const spots = ROOM_SPOT_SUGGESTIONS[placement.roomId] || ROOM_SPOT_SUGGESTIONS.default;
-              return <div key={`${placement.roomId}-${index}`} className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2">
-                <div className="grid grid-cols-1 items-end gap-2 lg:grid-cols-[1fr_1.2fr_6.5rem_8rem_auto]">
-                  <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, roomId: event.target.value, subLocation: (ROOM_SPOT_SUGGESTIONS[event.target.value] || ROOM_SPOT_SUGGESTIONS.default)[0] } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs">{availableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
-                  <label className="text-[11px] font-semibold text-slate-600">Spot / Furniture<input required value={placement.subLocation} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, subLocation: event.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs" /></label>
+            <div className="flex items-center justify-between gap-3"><div><h4 className="text-xs font-bold text-slate-800">Room placements</h4><p className="text-[11px] text-slate-500">Pick a spot tag to attach to a folder, or leave unselected for the room.</p></div><button type="button" onClick={() => setPlacements((rows) => [...rows, { roomId: availableRooms.find((room) => !rows.some((row) => row.roomId === room.id))?.id || availableRooms[0]?.id || initialRoomId, subLocation: '', currentQty: 0, quantity: 1, condition: 'Excellent' }])} className="shrink-0 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-800">+ Add room</button></div>
+            {placements.map((placement, index) => (
+              <div key={`${placement.roomId}-${index}`} className="rounded-xl border border-indigo-100 bg-white p-3 space-y-2.5">
+                <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_6.5rem_auto] lg:grid-cols-[1fr_6.5rem_8rem_auto]">
+                  <label className="text-[11px] font-semibold text-slate-600">Room<select value={placement.roomId} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, roomId: event.target.value, subLocation: '' } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs">{availableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}</select></label>
                   <label className="text-[11px] font-semibold text-slate-600">Count<input type="number" min={itemType === 'consumable' ? 0 : 1} value={itemType === 'consumable' ? placement.currentQty : placement.quantity} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? itemType === 'consumable' ? { ...row, currentQty: Number(event.target.value) } : { ...row, quantity: Number(event.target.value) } : row))} className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm" /></label>
                   {itemType === 'asset' && <label className="text-[11px] font-semibold text-slate-600">Condition<select value={placement.condition} onChange={(event) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, condition: event.target.value } : row))} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs">{['Excellent', 'Good', 'Needs Repair', 'Damaged'].map((value) => <option key={value}>{value}</option>)}</select></label>}
-                  <button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 disabled:opacity-30">Remove</button>
+                  <button type="button" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, rowIndex) => rowIndex !== index))} className="rounded-lg px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-30">Remove</button>
                 </div>
-                <div className="flex flex-wrap gap-1.5">{spots.map((spot) => <button type="button" key={spot} onClick={() => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, subLocation: spot } : row))} className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold ${placement.subLocation === spot ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-200 bg-white text-indigo-800'}`}>{spot}</button>)}</div>
-              </div>;
-            })}
+                <SpotTagPicker
+                  accent="indigo"
+                  availableSpots={getRoomSpots(placement.roomId)}
+                  selectedSpot={placement.subLocation || ''}
+                  onSelect={(spot) => setPlacements((rows) => rows.map((row, rowIndex) => rowIndex === index ? { ...row, subLocation: spot } : row))}
+                />
+              </div>
+            ))}
             {itemType === 'consumable' && <p className="text-xs text-slate-600">Total current quantity: <strong className="text-slate-900">{currentQty}</strong></p>}
           </section>
 
@@ -3409,10 +3950,10 @@ function AddItemModal({
                 </div>
               </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Unit Cost (₹ INR)</label>
-                  <input type="number" min="0" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Unit Cost (₹ INR)</label>
+                <input type="number" min="0" value={unitCost} onChange={(e) => setUnitCost(Number(e.target.value))} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
             </>
           ) : (
             <>
@@ -3486,7 +4027,7 @@ function AddItemModal({
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FF385C] hover:bg-[#E02849] disabled:cursor-wait disabled:opacity-70 text-white text-xs font-semibold shadow-sm cursor-pointer"
           >
             {isSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
-            {isSaving ? 'Saving…' : `Save to ${subLocation || 'Room'}`}
+            {isSaving ? 'Saving…' : `Save to ${subLocation.trim() || availableRooms.find((r) => r.id === roomId)?.name || 'Room'}`}
           </button>
         </div>
       </form>
