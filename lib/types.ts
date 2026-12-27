@@ -104,6 +104,15 @@ export interface RoomStats {
   healthScore: number;
 }
 
+export interface SpotFolderMeta {
+  id: string;
+  propertyId: string;
+  roomId: string;
+  spotName: string;
+  photoDataUrl?: string;
+  updatedAt?: string;
+}
+
 export interface SpotGroup {
   spotName: string;
   assets: AssetItem[];
@@ -148,5 +157,6 @@ export interface InventoryData {
   rooms: RoomDef[];
   consumables: ConsumableItem[];
   assets: AssetItem[];
+  spots?: SpotFolderMeta[];
   settings: AppSettings;
 }

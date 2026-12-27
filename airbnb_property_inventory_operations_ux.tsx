@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Wrench,
+  ArrowLeft,
   ArrowRight,
   Copy,
   Check,
@@ -31,9 +32,13 @@ import {
   Sun,
   DoorOpen,
   Menu,
+  Folder,
+  FolderOpen,
   FolderPlus,
+  ImagePlus,
   LayoutGrid,
   ListFilter,
+  Pencil,
   Settings as SettingsIcon,
   History as HistoryIcon,
   LoaderCircle,
@@ -54,6 +59,7 @@ import type {
   Property,
   RoomDef,
   RoomStats,
+  SpotFolderMeta,
   SpotGroup
 } from '@/lib/types';
 
@@ -92,6 +98,85 @@ async function compressItemPhoto(file: File): Promise<string> {
   } finally {
     URL.revokeObjectURL(source);
   }
+}
+
+function SpotFolderThumbnail({
+  customPhoto,
+  itemPhotos,
+  spotName,
+  size = 'card'
+}: {
+  customPhoto?: string;
+  itemPhotos: string[];
+  spotName: string;
+  size?: 'card' | 'compact';
+}) {
+  const uniquePhotos = useMemo(() => Array.from(new Set(itemPhotos.filter(Boolean))), [itemPhotos]);
+  const previewPhotos = uniquePhotos.slice(0, 4);
+  const extraCount = Math.max(0, uniquePhotos.length - 4);
+  const isCompact = size === 'compact';
+
+  if (customPhoto) {
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-slate-100">
+        <img src={customPhoto} alt={spotName} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+      </div>
+    );
+  }
+
+  if (previewPhotos.length === 0) {
+    return (
+      <div className="relative h-full w-full flex flex-col items-center justify-center bg-gradient-to-br from-indigo-50 via-slate-50 to-slate-100 text-indigo-400">
+        <Folder className={isCompact ? 'w-5 h-5' : 'w-11 h-11 stroke-[1.5]'} />
+        {!isCompact && (
+          <span className="mt-1.5 text-[11px] font-medium text-slate-400">No photos yet</span>
+        )}
+      </div>
+    );
+  }
+
+  if (previewPhotos.length === 1) {
+    return (
+      <div className="relative h-full w-full overflow-hidden bg-slate-100">
+        <img src={previewPhotos[0]} alt={spotName} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+      </div>
+    );
+  }
+
+  if (previewPhotos.length === 2) {
+    return (
+      <div className={`relative h-full w-full grid grid-cols-2 grid-rows-1 ${isCompact ? 'gap-[1px]' : 'gap-0.5'} bg-white overflow-hidden`}>
+        {previewPhotos.map((src, idx) => (
+          <img key={idx} src={src} alt={`${spotName} item ${idx + 1}`} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+        ))}
+      </div>
+    );
+  }
+
+  if (previewPhotos.length === 3) {
+    return (
+      <div className={`relative h-full w-full grid grid-cols-2 grid-rows-2 ${isCompact ? 'gap-[1px]' : 'gap-0.5'} bg-white overflow-hidden`}>
+        <img src={previewPhotos[0]} alt={`${spotName} item 1`} className="row-span-2 block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+        <img src={previewPhotos[1]} alt={`${spotName} item 2`} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+        <img src={previewPhotos[2]} alt={`${spotName} item 3`} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative h-full w-full grid grid-cols-2 grid-rows-2 ${isCompact ? 'gap-[1px]' : 'gap-0.5'} bg-white overflow-hidden`}>
+      {previewPhotos.map((src, idx) => (
+        <div key={idx} className="relative h-full w-full min-h-0 min-w-0 overflow-hidden">
+          <img src={src} alt={`${spotName} item ${idx + 1}`} className="block h-full w-full min-h-0 min-w-0 object-cover object-center" />
+          {!isCompact && idx === 3 && extraCount > 0 && (
+            <div className="absolute inset-0 bg-slate-900/55 flex items-center justify-center text-white text-xs font-bold">
+              +{extraCount}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function ItemPhotoField({ value, onChange }: { value?: string; onChange: (photo?: string) => void }) {
@@ -328,6 +413,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [rooms, setRooms] = useState<RoomDef[]>(initialData?.rooms ?? []);
   const [consumables, setConsumables] = useState<ConsumableItem[]>(initialData?.consumables ?? []);
   const [assets, setAssets] = useState<AssetItem[]>(initialData?.assets ?? []);
+  const [spots, setSpots] = useState<SpotFolderMeta[]>(initialData?.spots ?? []);
   const [settings, setSettings] = useState<AppSettings>(initialData?.settings ?? {
     id: 'app-settings', workspaceName: 'HostVault', workspaceSubtitle: 'Airbnb Inventory OS',
     managerName: '', currency: 'INR', defaultReorderPercent: 40, defaultSupplier: '',
@@ -400,8 +486,18 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [activeSubSection, setActiveSubSection] = useState('all');
   // Spot / Furniture Sub-location Filtering & Grouping State
   const [selectedSpotFilter, setSelectedSpotFilter] = useState('ALL');
-  const [groupBySpot, setGroupBySpot] = useState(false);
-  const [collapsedSpots, setCollapsedSpots] = useState<Record<string, boolean>>({});
+  const [groupBySpot, setGroupBySpot] = useState(
+    () => initialView === 'room' && initialRoomId !== 'all'
+  );
+  const [showAllExpanded, setShowAllExpanded] = useState(false);
+  const pendingSpotRef = useRef<string | null>(null);
+  const [editingSpotFolder, setEditingSpotFolder] = useState<{
+    propertyId: string;
+    roomId: string;
+    spotName: string;
+    currentPhoto?: string;
+    itemPhotos: string[];
+  } | null>(null);
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -464,6 +560,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
         setRooms(data.rooms);
         setConsumables(data.consumables);
         setAssets(data.assets);
+        setSpots(data.spots ?? []);
         setSettings(data.settings);
         if (data.properties[0]) {
           setSelectedPropertyId(data.properties[0].id);
@@ -516,9 +613,14 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     return () => controller.abort();
   }, [activeView, selectedPropertyId]);
 
-  // Reset spot filter whenever room changes
+  // Reset spot filter whenever room or property changes (unless navigating straight into a spot)
   useEffect(() => {
+    if (pendingSpotRef.current !== null) {
+      pendingSpotRef.current = null;
+      return;
+    }
     setSelectedSpotFilter('ALL');
+    setShowAllExpanded(false);
   }, [activeRoomId, selectedPropertyId]);
 
   const triggerToast = (msg: string) => {
@@ -630,10 +732,15 @@ export default function App({ initialData, initialView = 'overview', initialRoom
 
   // Left Nav Selection Handlers
   const handleSelectRoomSubsection = (roomId: string, subSection = 'all', spotName = 'ALL') => {
+    if (roomId !== activeRoomId) {
+      pendingSpotRef.current = spotName;
+    }
     setActiveView('room');
     setActiveRoomId(roomId);
     setActiveSubSection(subSection);
     setSelectedSpotFilter(spotName);
+    setGroupBySpot(roomId !== 'all');
+    setShowAllExpanded(false);
     setMobileNavOpen(false);
   };
 
@@ -643,14 +750,71 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     setActiveSubSection(subSection);
     setSelectedSpotFilter('ALL');
     setGroupBySpot(false);
+    setShowAllExpanded(false);
     setMobileNavOpen(false);
   };
 
-  const toggleSpotCollapse = (spotKey: string) => {
-    setCollapsedSpots((prev) => ({
-      ...prev,
-      [spotKey]: !prev[spotKey]
-    }));
+  const handleOpenSpotFolder = (spotName: string) => {
+    setSelectedSpotFilter(spotName);
+    setShowAllExpanded(false);
+  };
+
+  const handleBackToFolders = () => {
+    setSelectedSpotFilter('ALL');
+    setShowAllExpanded(false);
+    if (searchQuery.trim().length > 0 && selectedSpotFilter === 'ALL' && !showAllExpanded) {
+      setSearchQuery('');
+    }
+  };
+
+  const getSpotMeta = (propertyId: string, roomId: string, spotName: string): SpotFolderMeta | undefined => {
+    const normalized = spotName.trim().toLowerCase();
+    const exact = spots.find(
+      (s) => s.propertyId === propertyId && s.roomId === roomId && s.spotName.trim().toLowerCase() === normalized
+    );
+    if (exact) return exact;
+    if (propertyId === 'all') {
+      return spots.find(
+        (s) => s.roomId === roomId && s.spotName.trim().toLowerCase() === normalized && Boolean(s.photoDataUrl)
+      );
+    }
+    return undefined;
+  };
+
+  const handleSaveSpotPhoto = async (
+    target: { propertyId: string; roomId: string; spotName: string },
+    photoDataUrl?: string,
+    removePhoto?: boolean
+  ) => {
+    const res = await fetch('/api/spots', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        propertyId: target.propertyId,
+        roomId: target.roomId,
+        spotName: target.spotName,
+        photoDataUrl,
+        removePhoto
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to save folder photo');
+
+    const normalized = target.spotName.trim().toLowerCase();
+    setSpots((prev) => {
+      const filtered = prev.filter(
+        (s) => !(s.propertyId === target.propertyId && s.roomId === target.roomId && s.spotName.trim().toLowerCase() === normalized)
+      );
+      if (removePhoto || !data.photoDataUrl) return filtered;
+      return [...filtered, data as SpotFolderMeta];
+    });
+    triggerToast(
+      removePhoto
+        ? `Removed custom photo for "${target.spotName}"`
+        : photoDataUrl
+          ? `Updated photo for "${target.spotName}"`
+          : `Saved folder "${target.spotName}"`
+    );
   };
 
   // Property Change Handler
@@ -992,7 +1156,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     if (!res.ok) throw new Error('Failed to restore starter dataset');
     const data: InventoryData = await res.json();
     setProperties(data.properties); setRooms(data.rooms); setAssets(data.assets);
-    setConsumables(data.consumables); setSettings(data.settings);
+    setConsumables(data.consumables); setSpots(data.spots ?? []); setSettings(data.settings);
     setSelectedPropertyId(data.properties[0]?.id ?? 'all');
     setTurnoverPropertyId(data.properties[0]?.id ?? '');
     setActiveRoomId(data.rooms[0]?.id ?? '');
@@ -1192,15 +1356,39 @@ export default function App({ initialData, initialView = 'overview', initialRoom
       const issueAssetsCount = group.assets.filter(
         (a) => a.condition === 'Needs Repair' || a.condition === 'Damaged'
       ).length;
+      const itemPhotos = Array.from(
+        new Set(
+          [...group.assets, ...group.consumables]
+            .map((item) => item.photoDataUrl)
+            .filter((photo): photo is string => Boolean(photo))
+        )
+      );
       return {
         ...group,
         totalItems: group.assets.length + group.consumables.length,
         assetValue,
         lowStockCount,
-        issueAssetsCount
+        issueAssetsCount,
+        itemPhotos
       };
     });
   }, [roomFilteredAssets, roomFilteredConsumables]);
+
+  const isRoomFolderMode = activeRoomId !== 'all' && groupBySpot;
+  const isSearchingInRoom = searchQuery.trim().length > 0;
+  const isShowingFolderContents =
+    selectedSpotFilter !== 'ALL' || showAllExpanded || isSearchingInRoom;
+
+  const handleToggleExpandAllSpots = () => {
+    if (isShowingFolderContents) {
+      setSelectedSpotFilter('ALL');
+      setShowAllExpanded(false);
+      if (isSearchingInRoom) setSearchQuery('');
+    } else {
+      setSelectedSpotFilter('ALL');
+      setShowAllExpanded(true);
+    }
+  };
 
   // ============================================================================
   // REUSABLE CARD RENDERERS FOR ASSETS & CONSUMABLES
@@ -1837,24 +2025,30 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                         placeholder="Search item or wardrobe..."
                         className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-[13px] text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none" />
                     </label>
-                    {/* Group by Spot / Furniture Switch */}
-                    <button
-                      type="button"
-                      onClick={() => setGroupBySpot((prev) => !prev)}
-                      className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] font-medium border transition-all cursor-pointer shrink-0 ${groupBySpot
-                        ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                        }`}
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                      <span>Group by: {groupBySpot ? 'Spot / Furniture' : 'Flat List'}</span>
-                    </button>
+                    {/* Expand / Collapse All Spot Folders button */}
+                    {isRoomFolderMode && (groupedSpotSections.length > 0 || isShowingFolderContents) && (
+                      <button
+                        type="button"
+                        onClick={handleToggleExpandAllSpots}
+                        className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-[13px] font-medium border transition-all cursor-pointer shrink-0 ${isShowingFolderContents
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100/80'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                      >
+                        {isShowingFolderContents ? (
+                          <Folder className="w-3.5 h-3.5" />
+                        ) : (
+                          <FolderOpen className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isShowingFolderContents ? 'Collapse Folders' : 'Expand Folders'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
               </div>
-              {/* Row 2: Spot / Furniture Filter Chips Bar */}
-              {roomSpotChips.length > 0 && (
+              {/* Row 2: Spot / Furniture Filter Chips Bar (only in flat "All Inventory" views) */}
+              {!isRoomFolderMode && roomSpotChips.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto py-1">
                   <span className="text-[13px] font-medium text-slate-500 flex items-center gap-1.5 shrink-0 mr-1">
                     <MapPin className="w-3.5 h-3.5 text-indigo-500" />
@@ -1888,124 +2082,421 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               )}
 
               {/* =============================================================
-                  MODE 1: GROUPED BY SPOT / FURNITURE ACCORDION CARDS
+                  MODE 1: FILE-SYSTEM FOLDER NAVIGATION (ROOM ROOT -> FOLDER)
               ============================================================= */}
-              {groupBySpot ? (
-                groupedSpotSections.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
-                    <p className="text-sm font-semibold text-slate-700">
-                      No matching items found in {currentRoomObj.name}
-                    </p>
-                    <button
-                      onClick={() =>
-                        setAddModalConfig({
-                          type: activeSubSection === 'assets' ? 'asset' : 'consumable',
-                          roomId: currentRoomObj.id,
-                          subLocation:
-                            selectedSpotFilter !== 'ALL' ? selectedSpotFilter : 'Sliding Wardrobe'
-                        })
-                      }
-                      className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-[#FF385C] hover:underline cursor-pointer"
-                    >
-                      <Plus className="w-3.5 h-3.5" /> Add item to this room
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {groupedSpotSections.map((group) => {
-                      const spotKey = `${currentRoomObj.id}::${group.spotName}`;
-                      const isCollapsed = !!collapsedSpots[spotKey];
+              {isRoomFolderMode ? (
+                (() => {
+                  const totalRoomItems = roomFilteredAssets.length + roomFilteredConsumables.length;
+                  const activeSpotGroup =
+                    selectedSpotFilter !== 'ALL'
+                      ? groupedSpotSections.find((g) => g.spotName === selectedSpotFilter) ?? {
+                          spotName: selectedSpotFilter,
+                          assets: [],
+                          consumables: [],
+                          totalItems: 0,
+                          assetValue: 0,
+                          lowStockCount: 0,
+                          issueAssetsCount: 0,
+                          itemPhotos: [] as string[]
+                        }
+                      : null;
 
-                      return (
-                        <div
-                          key={group.spotName}
-                          className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs"
-                        >
-                          {/* Collapsible Spot Accordion Header */}
-                          <div
-                            onClick={() => toggleSpotCollapse(spotKey)}
-                            className="px-5 py-4 bg-slate-50/90 hover:bg-slate-100/80 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer select-none transition-colors"
-                          >
-                            <div className="flex items-center gap-3">
-                              <button
-                                type="button"
-                                aria-label={`Toggle ${group.spotName}`}
-                                className="p-1 rounded-lg bg-white border border-slate-200 text-slate-600"
-                              >
-                                {isCollapsed ? (
-                                  <ChevronRight className="w-4 h-4" />
-                                ) : (
-                                  <ChevronDown className="w-4 h-4" />
-                                )}
-                              </button>
+                  const openEditFolderModal = (group: (typeof groupedSpotSections)[number]) => {
+                    const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
+                    setEditingSpotFolder({
+                      propertyId: spotMeta?.propertyId ?? selectedPropertyId,
+                      roomId: currentRoomObj.id,
+                      spotName: group.spotName,
+                      currentPhoto: spotMeta?.photoDataUrl,
+                      itemPhotos: group.itemPhotos
+                    });
+                  };
 
-                              <div className="w-9 h-9 rounded-xl bg-indigo-100/80 text-indigo-700 flex items-center justify-center shrink-0">
-                                <MapPin className="w-4 h-4" />
-                              </div>
+                  const openAddToSpotModal = (spotName: string) => {
+                    setAddModalConfig({
+                      type: activeSubSection === 'assets' ? 'asset' : 'consumable',
+                      roomId: currentRoomObj.id,
+                      subLocation: spotName
+                    });
+                  };
 
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h2 className="font-bold text-slate-900 text-base">
-                                    {group.spotName}
-                                  </h2>
-                                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-700">
-                                    {group.totalItems}{' '}
-                                    {group.totalItems === 1 ? 'item' : 'items'}
-                                  </span>
-                                  {group.issueAssetsCount > 0 && (
-                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-700">
-                                      {group.issueAssetsCount} Needs Repair
-                                    </span>
-                                  )}
-                                  {group.lowStockCount > 0 && (
-                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
-                                      {group.lowStockCount} Low Stock
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                  {group.assets.length} Fixed Assets ({formatINR(group.assetValue)}
-                                  ) • {group.consumables.length} Consumables
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Quick Add directly into this Spot / Wardrobe */}
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="flex items-center gap-2 self-end sm:self-center"
+                  // Level 2A: Inside a single Spot Folder (Finder / Explorer view)
+                  if (activeSpotGroup) {
+                    const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, activeSpotGroup.spotName);
+                    return (
+                      <div className="space-y-4">
+                        {/* Explorer Navigation Bar: Back + Breadcrumbs + Folder Actions */}
+                        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <button
+                              type="button"
+                              onClick={handleBackToFolders}
+                              aria-label="Back to room folders"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shrink-0"
                             >
+                              <ArrowLeft className="w-3.5 h-3.5" />
+                              <span>Back</span>
+                            </button>
+
+                            <span className="hidden sm:block h-5 w-px bg-slate-200 shrink-0" />
+
+                            <nav aria-label="Folder breadcrumbs" className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  setAddModalConfig({
-                                    type: activeSubSection === 'assets' ? 'asset' : 'consumable',
-                                    roomId: currentRoomObj.id,
-                                    subLocation: group.spotName
-                                  })
-                                }
-                                className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                onClick={handleBackToFolders}
+                                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs sm:text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                               >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Add to {group.spotName}</span>
+                                <RoomIcon type={currentRoomObj.icon} className="w-3.5 h-3.5 text-slate-400" />
+                                <span>{currentRoomObj.name}</span>
                               </button>
-                            </div>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                              <div className="inline-flex items-center gap-2 min-w-0 pr-1">
+                                <div
+                                  className="w-6 h-6 rounded-md border border-slate-200 overflow-hidden shrink-0 bg-slate-100"
+                                  style={{ width: 24, height: 24 }}
+                                >
+                                  <SpotFolderThumbnail
+                                    customPhoto={spotMeta?.photoDataUrl}
+                                    itemPhotos={activeSpotGroup.itemPhotos}
+                                    spotName={activeSpotGroup.spotName}
+                                    size="compact"
+                                  />
+                                </div>
+                                <span className="font-bold text-slate-900 text-xs sm:text-[13px] truncate">
+                                  {activeSpotGroup.spotName}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">
+                                  {activeSpotGroup.totalItems} {activeSpotGroup.totalItems === 1 ? 'item' : 'items'}
+                                </span>
+                                {activeSpotGroup.issueAssetsCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 whitespace-nowrap shrink-0">
+                                    {activeSpotGroup.issueAssetsCount} Needs Repair
+                                  </span>
+                                )}
+                                {activeSpotGroup.lowStockCount > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 whitespace-nowrap shrink-0">
+                                    {activeSpotGroup.lowStockCount} Low Stock
+                                  </span>
+                                )}
+                              </div>
+                            </nav>
                           </div>
 
-                          {/* Collapsible Spot Body */}
-                          {!isCollapsed && (
-                            <div className="p-4 sm:p-5 bg-white">
-                              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
-                                {group.assets.map((asset) => renderAssetCard(asset, false))}
-                                {group.consumables.map((con) => renderConsumableCard(con, false))}
-                              </div>
-                            </div>
+                          <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openEditFolderModal(activeSpotGroup)}
+                              className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Edit Folder</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openAddToSpotModal(activeSpotGroup.spotName)}
+                              className="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Add to {activeSpotGroup.spotName}</span>
+                              <span className="sm:hidden">Add</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Folder Contents directly on the open canvas */}
+                        {activeSpotGroup.totalItems === 0 ? (
+                          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                            <Folder className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                            <p className="text-sm font-semibold text-slate-700">
+                              {isSearchingInRoom
+                                ? `No items in ${activeSpotGroup.spotName} match "${searchQuery}"`
+                                : `This folder is empty`}
+                            </p>
+                            {!isSearchingInRoom && (
+                              <button
+                                type="button"
+                                onClick={() => openAddToSpotModal(activeSpotGroup.spotName)}
+                                className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                              >
+                                <Plus className="w-3.5 h-3.5" /> Add item to {activeSpotGroup.spotName}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                            {activeSpotGroup.assets.map((asset) => renderAssetCard(asset, false))}
+                            {activeSpotGroup.consumables.map((con) => renderConsumableCard(con, false))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Level 2B: All folders expanded (or search results at room root)
+                  if (showAllExpanded || isSearchingInRoom) {
+                    return (
+                      <div className="space-y-5">
+                        {/* Explorer Navigation Bar */}
+                        <div className="bg-white rounded-xl border border-slate-200 px-3 py-2.5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <button
+                              type="button"
+                              onClick={handleBackToFolders}
+                              aria-label="Back to room folders"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors cursor-pointer shrink-0"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5" />
+                              <span>Back</span>
+                            </button>
+
+                            <span className="hidden sm:block h-5 w-px bg-slate-200 shrink-0" />
+
+                            <nav aria-label="Folder breadcrumbs" className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
+                              <button
+                                type="button"
+                                onClick={handleBackToFolders}
+                                className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-xs sm:text-[13px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                <RoomIcon type={currentRoomObj.icon} className="w-3.5 h-3.5 text-slate-400" />
+                                <span>{currentRoomObj.name}</span>
+                              </button>
+                              <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+                              <span className="font-bold text-slate-900 text-xs sm:text-[13px] whitespace-nowrap">
+                                {isSearchingInRoom ? `Search: "${searchQuery}"` : 'All Items'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 whitespace-nowrap shrink-0">
+                                {totalRoomItems} {totalRoomItems === 1 ? 'item' : 'items'}
+                              </span>
+                            </nav>
+                          </div>
+
+                          {isSearchingInRoom && (
+                            <button
+                              type="button"
+                              onClick={() => setSearchQuery('')}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 self-end sm:self-center cursor-pointer"
+                            >
+                              Clear search
+                            </button>
                           )}
                         </div>
-                      );
-                    })}
-                  </div>
-                )
+
+                        {groupedSpotSections.length === 0 ? (
+                          <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                            <p className="text-sm font-semibold text-slate-700">
+                              No matching items found in {currentRoomObj.name}
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-6">
+                            {groupedSpotSections.map((group) => {
+                              const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
+                              return (
+                                <section key={group.spotName} className="space-y-3">
+                                  {/* Lightweight folder section header (no heavy box around items) */}
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenSpotFolder(group.spotName)}
+                                      className="inline-flex items-center gap-2.5 min-w-0 group cursor-pointer"
+                                    >
+                                      <div
+                                        className="w-7 h-7 rounded-lg border border-slate-200 overflow-hidden shrink-0 bg-white"
+                                        style={{ width: 28, height: 28 }}
+                                      >
+                                        <SpotFolderThumbnail
+                                          customPhoto={spotMeta?.photoDataUrl}
+                                          itemPhotos={group.itemPhotos}
+                                          spotName={group.spotName}
+                                          size="compact"
+                                        />
+                                      </div>
+                                      <FolderOpen className="w-4 h-4 text-indigo-500 shrink-0" />
+                                      <h2 className="font-bold text-slate-900 text-sm group-hover:text-indigo-700 transition-colors truncate">
+                                        {group.spotName}
+                                      </h2>
+                                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 shrink-0">
+                                        {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
+                                      </span>
+                                      {group.issueAssetsCount > 0 && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-700 shrink-0">
+                                          {group.issueAssetsCount} Needs Repair
+                                        </span>
+                                      )}
+                                      {group.lowStockCount > 0 && (
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 shrink-0">
+                                          {group.lowStockCount} Low Stock
+                                        </span>
+                                      )}
+                                    </button>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => openEditFolderModal(group)}
+                                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Pencil className="w-3 h-3" />
+                                        <span>Edit Folder</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openAddToSpotModal(group.spotName)}
+                                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                        <span>Add</span>
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                    {group.assets.map((asset) => renderAssetCard(asset, false))}
+                                    {group.consumables.map((con) => renderConsumableCard(con, false))}
+                                  </div>
+                                </section>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  // Level 1: Room Root — Clean Folder Grid
+                  return (
+                    <div className="space-y-3">
+                      <nav
+                        aria-label="Folder breadcrumbs"
+                        className="flex items-center justify-between gap-2 px-1 text-xs sm:text-[13px] text-slate-500"
+                      >
+                        <div className="inline-flex items-center gap-1.5 min-w-0">
+                          <RoomIcon type={currentRoomObj.icon} className="w-4 h-4 text-indigo-500 shrink-0" />
+                          <span className="font-bold text-slate-900 truncate">{currentRoomObj.name}</span>
+                          <span className="text-slate-300">·</span>
+                          <span className="whitespace-nowrap">
+                            {groupedSpotSections.length} {groupedSpotSections.length === 1 ? 'folder' : 'folders'}
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <span className="whitespace-nowrap">
+                            {totalRoomItems} {totalRoomItems === 1 ? 'item' : 'items'}
+                          </span>
+                        </div>
+                      </nav>
+
+                      {groupedSpotSections.length === 0 ? (
+                        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                          <Folder className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                          <p className="text-sm font-semibold text-slate-700">
+                            No spot folders yet in {currentRoomObj.name}
+                          </p>
+                          <button
+                            onClick={() => openAddToSpotModal((ROOM_SPOT_SUGGESTIONS[currentRoomObj.id] || ROOM_SPOT_SUGGESTIONS.default)[0])}
+                            className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" /> Add item to this room
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 items-start">
+                          {groupedSpotSections.map((group) => {
+                            const spotMeta = getSpotMeta(selectedPropertyId, currentRoomObj.id, group.spotName);
+                            const customPhoto = spotMeta?.photoDataUrl;
+
+                            return (
+                              <div
+                                key={group.spotName}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => handleOpenSpotFolder(group.spotName)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    handleOpenSpotFolder(group.spotName);
+                                  }
+                                }}
+                                className="group cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-2xl"
+                              >
+                                {/* Folder Tab Lip */}
+                                <div className="ml-3 h-2.5 w-20 rounded-t-lg border border-b-0 border-slate-200 bg-slate-100/90 group-hover:bg-indigo-50 group-hover:border-indigo-200 transition-colors" />
+                                <div className="bg-white rounded-2xl rounded-tl-sm border border-slate-200 group-hover:border-indigo-300 group-hover:shadow-md overflow-hidden shadow-2xs transition-all">
+                                  {/* Folder Preview Area: Custom photo or 4-item collage */}
+                                  <div
+                                    className="relative h-36 w-full overflow-hidden border-b border-slate-100 bg-slate-100"
+                                    style={{ height: 144 }}
+                                  >
+                                    <SpotFolderThumbnail
+                                      customPhoto={customPhoto}
+                                      itemPhotos={group.itemPhotos}
+                                      spotName={group.spotName}
+                                    />
+                                    {(group.issueAssetsCount > 0 || group.lowStockCount > 0) && (
+                                      <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5">
+                                        {group.issueAssetsCount > 0 && (
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-sm">
+                                            {group.issueAssetsCount} Needs Repair
+                                          </span>
+                                        )}
+                                        {group.lowStockCount > 0 && (
+                                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-sm">
+                                            {group.lowStockCount} Low Stock
+                                          </span>
+                                        )}
+                                      </div>
+                                    )}
+                                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900/70 text-white backdrop-blur-xs">
+                                      {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
+                                    </span>
+                                  </div>
+
+                                  {/* Folder Footer */}
+                                  <div className="p-3.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <Folder className="w-4 h-4 text-indigo-600 shrink-0 fill-indigo-100" />
+                                        <h2 className="font-bold text-slate-900 text-sm truncate">
+                                          {group.spotName}
+                                        </h2>
+                                      </div>
+                                      <div
+                                        className="flex items-center gap-1 shrink-0"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => openEditFolderModal(group)}
+                                          title={`Edit ${group.spotName} folder`}
+                                          aria-label={`Edit ${group.spotName} folder`}
+                                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => openAddToSpotModal(group.spotName)}
+                                          title={`Add item to ${group.spotName}`}
+                                          aria-label={`Add item to ${group.spotName}`}
+                                          className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors cursor-pointer"
+                                        >
+                                          <Plus className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                    <p className="mt-1 text-[11px] text-slate-500 truncate">
+                                      {group.assets.length} {group.assets.length === 1 ? 'Asset' : 'Assets'}
+                                      {group.assetValue > 0 ? ` (${formatINR(group.assetValue)})` : ''}
+                                      {' · '}
+                                      {group.consumables.length} {group.consumables.length === 1 ? 'Consumable' : 'Consumables'}
+                                    </p>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()
               ) : (
                 /* =============================================================
                    MODE 2: FLAT LIST VIEW (WITH SPOT PILL BADGES ON EACH CARD)
@@ -2342,6 +2833,27 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           defaultSubLocation={addModalConfig.subLocation}
           onClose={() => setAddModalConfig(null)}
           onAdd={handleAddNewItem}
+        />
+      )}
+
+      {editingSpotFolder && (
+        <EditSpotFolderModal
+          spotName={editingSpotFolder.spotName}
+          roomName={getRoomName(editingSpotFolder.roomId)}
+          currentPhoto={editingSpotFolder.currentPhoto}
+          itemPhotos={editingSpotFolder.itemPhotos}
+          onClose={() => setEditingSpotFolder(null)}
+          onSave={(photoDataUrl, removePhoto) =>
+            handleSaveSpotPhoto(
+              {
+                propertyId: editingSpotFolder.propertyId,
+                roomId: editingSpotFolder.roomId,
+                spotName: editingSpotFolder.spotName
+              },
+              photoDataUrl,
+              removePhoto
+            )
+          }
         />
       )}
 
@@ -2975,6 +3487,175 @@ function AddItemModal({
           >
             {isSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
             {isSaving ? 'Saving…' : `Save to ${subLocation || 'Room'}`}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ============================================================================
+// SUB-COMPONENT: EDIT SPOT FOLDER MODAL (CUSTOM PHOTO)
+// ============================================================================
+
+function EditSpotFolderModal({
+  spotName,
+  roomName,
+  currentPhoto,
+  itemPhotos,
+  onClose,
+  onSave
+}: {
+  spotName: string;
+  roomName: string;
+  currentPhoto?: string;
+  itemPhotos: string[];
+  onClose: () => void;
+  onSave: (photoDataUrl?: string, removePhoto?: boolean) => Promise<void>;
+}) {
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(currentPhoto);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSaving) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, isSaving]);
+
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    setError('');
+    if (!file) return;
+    try {
+      const compressed = await compressItemPhoto(file);
+      setPhotoDataUrl(compressed);
+      setRemovePhoto(false);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not process this photo.');
+    } finally {
+      event.target.value = '';
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
+    setError('');
+    try {
+      await onSave(photoDataUrl, removePhoto);
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save folder photo.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center overflow-y-auto p-3 sm:p-4"
+      onClick={() => { if (!isSaving) onClose(); }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl border border-slate-200 max-w-md w-full overflow-hidden shadow-2xl"
+      >
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="min-w-0">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-indigo-600">
+              Spot Folder
+            </span>
+            <h3 className="font-bold text-slate-900 text-base truncate">Edit {spotName}</h3>
+            <p className="text-xs text-slate-500 truncate">{roomName}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            aria-label="Close edit folder dialog"
+            className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 disabled:opacity-50"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <div className="space-y-2">
+            <div
+              className="h-48 w-full rounded-2xl overflow-hidden border border-slate-200 bg-slate-100"
+              style={{ height: 192 }}
+            >
+              <SpotFolderThumbnail
+                customPhoto={photoDataUrl}
+                itemPhotos={itemPhotos}
+                spotName={spotName}
+              />
+            </div>
+            <p className="text-[11px] text-slate-500">
+              {photoDataUrl
+                ? 'Custom folder photo will be displayed on this spot folder.'
+                : itemPhotos.length > 0
+                  ? 'No custom photo set — automatically showing up to 4 photos from items inside.'
+                  : 'No custom photo or item photos yet. Upload a photo to personalize this folder.'}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Folder Photo
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer transition-colors">
+                <ImagePlus className="w-4 h-4" />
+                <span>{photoDataUrl ? 'Change photo' : 'Upload photo'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileChange}
+                  className="sr-only"
+                />
+              </label>
+              {photoDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoDataUrl(undefined);
+                    setRemovePhoto(Boolean(currentPhoto));
+                    setError('');
+                  }}
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Use item photos instead
+                </button>
+              )}
+            </div>
+            {error && <p role="alert" className="text-xs text-rose-600">{error}</p>}
+          </div>
+        </div>
+
+        <div className="px-5 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSaving}
+            className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70 text-white text-xs font-semibold cursor-pointer"
+          >
+            {isSaving && <LoaderCircle className="h-4 w-4 animate-spin" />}
+            {isSaving ? 'Saving…' : 'Save Folder'}
           </button>
         </div>
       </form>

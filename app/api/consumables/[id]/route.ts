@@ -20,17 +20,23 @@ export async function PATCH(
 
     const nextParLevel = typeof body.parLevel === 'number' ? Math.max(1, body.parLevel) : existing.parLevel;
     const placementRoomId = typeof body.placementRoomId === 'string' ? body.placementRoomId : '';
-    const originalPlacements = existing.placements || [{ roomId: existing.roomId, subLocation: existing.subLocation || 'General Room Area', currentQty: existing.currentQty || 0 }];
+    const originalPlacements = existing.placements || [{ roomId: existing.roomId, subLocation: existing.subLocation ?? '', currentQty: existing.currentQty || 0 }];
     const originalTotalQty = originalPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
-    let nextPlacements = Array.isArray(body.placements) ? body.placements as NonNullable<ConsumableItem['placements']> : originalPlacements;
+    let nextPlacements = Array.isArray(body.placements)
+      ? (body.placements as NonNullable<ConsumableItem['placements']>).map((placement) => ({
+          ...placement,
+          subLocation: typeof placement.subLocation === 'string' ? placement.subLocation.trim() : '',
+          currentQty: Math.max(0, Number(placement.currentQty) || 0)
+        }))
+      : originalPlacements;
     let nextQty = originalTotalQty;
     if (Array.isArray(body.placements)) {
-      nextQty = nextPlacements!.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+      nextQty = nextPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
     } else if (placementRoomId && nextPlacements?.length) {
       nextPlacements = nextPlacements.map((placement) => placement.roomId !== placementRoomId ? placement : {
         ...placement,
         currentQty: body.restockToPar ? nextParLevel : typeof body.delta === 'number' ? Math.max(0, placement.currentQty + body.delta) : typeof body.currentQty === 'number' ? Math.max(0, body.currentQty) : placement.currentQty,
-        ...(typeof body.subLocation === 'string' ? { subLocation: body.subLocation.trim() || 'General Room Area' } : {})
+        ...(typeof body.subLocation === 'string' ? { subLocation: body.subLocation.trim() } : {})
       });
       nextQty = nextPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
     } else if (body.restockToPar) nextQty = nextParLevel;
@@ -38,8 +44,8 @@ export async function PATCH(
     else if (typeof body.currentQty === 'number') nextQty = Math.max(0, body.currentQty);
 
     const nextSpot = typeof body.subLocation === 'string'
-      ? body.subLocation.trim() || 'General Room Area'
-      : originalPlacements[0]?.subLocation || 'General Room Area';
+      ? body.subLocation.trim()
+      : originalPlacements[0]?.subLocation ?? '';
     const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
     if (incomingPhoto && (!/^data:image\/(jpeg|png|webp);base64,/.test(incomingPhoto) || incomingPhoto.length > 900_000)) {
       return NextResponse.json({ error: 'Photo must be a JPEG, PNG, or WebP under 650 KB' }, { status: 400 });
@@ -49,7 +55,7 @@ export async function PATCH(
     const updates: Partial<ConsumableItem> = {
       currentQty: nextQty,
       parLevel: nextParLevel,
-      subLocation: firstPlacement?.subLocation || nextSpot,
+      subLocation: firstPlacement ? firstPlacement.subLocation : nextSpot,
       name: typeof body.name === 'string' ? body.name.trim() || existing.name : existing.name,
       category: typeof body.category === 'string' ? body.category : existing.category,
       roomId: firstPlacement?.roomId || (typeof body.roomId === 'string' ? body.roomId : existing.roomId),
@@ -70,12 +76,14 @@ export async function PATCH(
         before: `${originalTotalQty} ${existing.unit}`, after: `${nextQty} ${existing.unit}`, actor: 'Host / Admin'
       });
     }
-    if (nextSpot !== originalPlacements[0]?.subLocation || updates.roomId !== originalPlacements[0]?.roomId) {
+    if ((updates.subLocation ?? '') !== (originalPlacements[0]?.subLocation ?? '') || updates.roomId !== originalPlacements[0]?.roomId) {
+      const prevSpotLabel = originalPlacements[0]?.subLocation || 'No folder';
+      const nextSpotLabel = updates.subLocation || 'No folder';
       await recordAuditEvent(db, {
         type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
-        itemName: updates.name || existing.name, roomId: updates.roomId || originalPlacements[0]?.roomId || '', spot: nextSpot,
-        summary: `Moved from ${originalPlacements[0]?.roomId} / ${originalPlacements[0]?.subLocation} to ${updates.roomId} / ${nextSpot}`,
-        before: `${originalPlacements[0]?.roomId} / ${originalPlacements[0]?.subLocation}`, after: `${updates.roomId} / ${nextSpot}`, actor: 'Host / Admin'
+        itemName: updates.name || existing.name, roomId: updates.roomId || originalPlacements[0]?.roomId || '', spot: updates.subLocation ?? '',
+        summary: `Moved from ${originalPlacements[0]?.roomId} / ${prevSpotLabel} to ${updates.roomId} / ${nextSpotLabel}`,
+        before: `${originalPlacements[0]?.roomId} / ${prevSpotLabel}`, after: `${updates.roomId} / ${nextSpotLabel}`, actor: 'Host / Admin'
       });
     }
 

@@ -1,5 +1,5 @@
 import { Db } from 'mongodb';
-import type { AppSettings, AssetItem, ConsumableItem, InventoryData, Property, RoomDef } from './types';
+import type { AppSettings, AssetItem, ConsumableItem, InventoryData, Property, RoomDef, SpotFolderMeta } from './types';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'app-settings',
@@ -638,6 +638,7 @@ export async function ensureSeeded(db: Db): Promise<void> {
       const roomsCol = db.collection<RoomDef>('rooms');
       const consumablesCol = db.collection<ConsumableItem>('consumables');
       const assetsCol = db.collection<AssetItem>('assets');
+      const spotsCol = db.collection<SpotFolderMeta>('spots');
       const settingsCol = db.collection<AppSettings>('settings');
 
       await Promise.all([
@@ -645,6 +646,7 @@ export async function ensureSeeded(db: Db): Promise<void> {
         roomsCol.createIndex({ id: 1 }, { unique: true }),
         consumablesCol.createIndex({ id: 1 }, { unique: true }),
         assetsCol.createIndex({ id: 1 }, { unique: true }),
+        spotsCol.createIndex({ id: 1 }, { unique: true }),
         settingsCol.createIndex({ id: 1 }, { unique: true }),
       ]);
 
@@ -676,6 +678,7 @@ export async function resetDatabaseToDefaults(db: Db): Promise<InventoryData> {
     db.collection('rooms').deleteMany({}),
     db.collection('consumables').deleteMany({}),
     db.collection('assets').deleteMany({}),
+    db.collection('spots').deleteMany({}),
     db.collection('settings').deleteMany({}),
     db.collection('schema_migrations').deleteMany({ id: 'inventory-room-placements-v1' }),
   ]);
@@ -706,27 +709,29 @@ export async function getInventoryFromDb(db: Db): Promise<InventoryData> {
     await migrations.insertOne({ id: migrationId, completedAt: new Date().toISOString() }).catch(() => undefined);
   }
 
-  const [properties, rooms, consumables, assets, settingsDoc] = await Promise.all([
+  const [properties, rooms, consumables, assets, spots, settingsDoc] = await Promise.all([
     db.collection<Property>('properties').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection<RoomDef>('rooms').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection<ConsumableItem>('consumables').find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
     db.collection<AssetItem>('assets').find({}, { projection: { _id: 0, createdAt: 0 } }).sort({ createdAt: -1, _id: 1 }).toArray(),
+    db.collection<SpotFolderMeta>('spots').find({}, { projection: { _id: 0 } }).toArray(),
     db.collection<AppSettings>('settings').findOne({ id: 'app-settings' }, { projection: { _id: 0 } }),
   ]);
 
   const consumableViews = consumables.map((item) => {
     const firstPlacement = item.placements?.[0];
-    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation || 'General Room Area', currentQty: item.placements?.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0) || 0 };
+    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation ?? '', currentQty: item.placements?.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0) || 0 };
   });
   const assetViews = assets.map((item) => {
     const firstPlacement = item.placements?.[0];
-    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation || 'General Room Area', condition: firstPlacement?.condition || 'Good' };
+    return { ...item, roomId: firstPlacement?.roomId || '', subLocation: firstPlacement?.subLocation ?? '', condition: firstPlacement?.condition || 'Good' };
   });
   return {
     properties,
     rooms,
     consumables: consumableViews,
     assets: assetViews,
+    spots,
     settings: settingsDoc ?? { ...DEFAULT_SETTINGS },
   };
 }

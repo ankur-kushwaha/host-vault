@@ -26,10 +26,10 @@ export async function POST(req: Request) {
     const placements = Array.isArray(body.placements) && body.placements.length
       ? body.placements.map((placement: { roomId?: unknown; subLocation?: unknown; currentQty?: unknown }) => ({
           roomId: String(placement.roomId || body.roomId),
-          subLocation: String(placement.subLocation || '').trim() || 'General Room Area',
+          subLocation: String(placement.subLocation ?? '').trim(),
           currentQty: Math.max(0, Number(placement.currentQty || 0))
         })).filter((placement: { roomId: string }) => Boolean(placement.roomId))
-      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation || '').trim() || 'General Room Area', currentQty: Math.max(0, Number(body.currentQty || 0)) }];
+      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation ?? '').trim(), currentQty: Math.max(0, Number(body.currentQty || 0)) }];
     const currentQty = placements.reduce((sum: number, placement: { currentQty: number }) => sum + placement.currentQty, 0);
     const reorderPct = (settingsDoc?.defaultReorderPercent ?? 40) / 100;
     const newItem: ConsumableItem = {

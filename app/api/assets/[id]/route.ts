@@ -17,8 +17,14 @@ export async function PATCH(
     if (!existing) {
       return NextResponse.json({ error: 'Asset not found' }, { status: 404 });
     }
-    const existingPlacements = existing.placements?.length ? existing.placements : [{ roomId: existing.roomId, subLocation: existing.subLocation || 'General Room Area', condition: existing.condition || 'Good', quantity: 1 }];
-    const nextPlacements = Array.isArray(body.placements) ? body.placements as NonNullable<AssetItem['placements']> : existingPlacements;
+    const existingPlacements = existing.placements?.length ? existing.placements : [{ roomId: existing.roomId, subLocation: existing.subLocation ?? '', condition: existing.condition || 'Good', quantity: 1 }];
+    const nextPlacements = Array.isArray(body.placements)
+      ? (body.placements as NonNullable<AssetItem['placements']>).map((placement) => ({
+          ...placement,
+          subLocation: typeof placement.subLocation === 'string' ? placement.subLocation.trim() : '',
+          quantity: Math.max(1, Number(placement.quantity) || 1)
+        }))
+      : existingPlacements;
     const firstPlacement = nextPlacements[0];
     const previousCondition = existingPlacements[0]?.condition || 'Good';
 
@@ -37,7 +43,7 @@ export async function PATCH(
       condition: firstPlacement?.condition || (typeof body.condition === 'string' ? body.condition : previousCondition),
       roomId: firstPlacement?.roomId || existing.roomId,
       placements: nextPlacements,
-      subLocation: firstPlacement?.subLocation || existing.subLocation || 'General Room Area',
+      subLocation: firstPlacement ? firstPlacement.subLocation : (existing.subLocation ?? ''),
       notes: typeof body.notes === 'string' ? body.notes : existing.notes,
       repairEstimate:
         typeof body.repairEstimate === 'number'
@@ -58,13 +64,15 @@ export async function PATCH(
         before: previousCondition, after: updates.condition, actor: 'Host / Inspector'
       });
     }
-    if (existingPlacements[0]?.roomId !== updates.roomId || existingPlacements[0]?.subLocation !== updates.subLocation) {
+    if (existingPlacements[0]?.roomId !== updates.roomId || (existingPlacements[0]?.subLocation ?? '') !== (updates.subLocation ?? '')) {
+      const prevSpotLabel = existingPlacements[0]?.subLocation || 'No folder';
+      const nextSpotLabel = updates.subLocation || 'No folder';
       await recordAuditEvent(db, {
         type: 'spot', propertyId: existing.propertyId, itemId: existing.id,
-        itemName: existing.name, roomId: updates.roomId || existing.roomId,
-        spot: updates.subLocation || existing.subLocation,
-        summary: `Moved from ${existingPlacements[0]?.subLocation} to ${updates.subLocation}`,
-        before: existingPlacements[0]?.subLocation, after: updates.subLocation, actor: 'Host / Admin'
+        itemName: updates.name || existing.name, roomId: updates.roomId || existing.roomId,
+        spot: updates.subLocation ?? '',
+        summary: `Moved from ${prevSpotLabel} to ${nextSpotLabel}`,
+        before: prevSpotLabel, after: nextSpotLabel, actor: 'Host / Admin'
       });
     }
 

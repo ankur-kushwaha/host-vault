@@ -19,11 +19,11 @@ export async function POST(req: Request) {
     const placements = Array.isArray(body.placements) && body.placements.length
       ? body.placements.map((placement: { roomId?: unknown; subLocation?: unknown; condition?: unknown; quantity?: unknown }) => ({
           roomId: String(placement.roomId || body.roomId),
-          subLocation: String(placement.subLocation || '').trim() || 'General Room Area',
+          subLocation: String(placement.subLocation ?? '').trim(),
           condition: String(placement.condition || body.condition || 'Excellent'),
           quantity: Math.max(1, Number(placement.quantity || 1))
         })).filter((placement: { roomId: string }) => Boolean(placement.roomId))
-      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation || '').trim() || 'General Room Area', condition: String(body.condition || 'Excellent'), quantity: 1 }];
+      : [{ roomId: String(body.roomId), subLocation: String(body.subLocation ?? '').trim(), condition: String(body.condition || 'Excellent'), quantity: 1 }];
     const newAsset: AssetItem = {
       id: `ast-${Date.now()}`,
       propertyId: String(body.propertyId),
