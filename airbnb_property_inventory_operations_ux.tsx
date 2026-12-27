@@ -147,6 +147,136 @@ const assetsForRoom = (items: AssetItem[], roomId: string) => items.flatMap((ite
   }))
 );
 
+function getProgressColors(pct: number) {
+  if (pct <= 33) return { bar: '#f43f5e', text: 'text-rose-600' };
+  if (pct < 75) return { bar: '#f59e0b', text: 'text-amber-700' };
+  return { bar: '#10b981', text: 'text-emerald-700' };
+}
+
+function ConsumableRoomSliders({
+  itemId,
+  itemName,
+  placements,
+  parLevel,
+  unit,
+  activeRoomId,
+  highlightRoomId,
+  getRoomName,
+  onCommit
+}: {
+  itemId: string;
+  itemName: string;
+  placements: { roomId: string; subLocation: string; currentQty: number }[];
+  parLevel: number;
+  unit: string;
+  activeRoomId: string;
+  highlightRoomId?: string;
+  getRoomName: (roomId: string) => string;
+  onCommit: (placementIndex: number, nextQty: number) => void;
+}) {
+  const [drafts, setDrafts] = useState<Record<number, number>>({});
+  const pendingRef = useRef<Record<number, number | null>>({});
+  const maxVal = Math.max(1, Number(parLevel) || 1);
+
+  const effectiveTotal = placements.reduce((sum, placement, index) => {
+    const baseQty = Math.max(0, Number(placement.currentQty) || 0);
+    return sum + (drafts[index] ?? baseQty);
+  }, 0);
+  const totalPct = Math.min(100, Math.round((effectiveTotal / maxVal) * 100));
+  const { bar: barColor, text: countColor } = getProgressColors(totalPct);
+
+  const commitIndex = (index: number, originalQty: number) => {
+    const nextQty = pendingRef.current[index] ?? null;
+    pendingRef.current[index] = null;
+    setDrafts((prev) => {
+      if (!(index in prev)) return prev;
+      const next = { ...prev };
+      delete next[index];
+      return next;
+    });
+    if (nextQty !== null && nextQty !== originalQty) {
+      onCommit(index, nextQty);
+    }
+  };
+
+  return (
+    <div
+      className="mt-3 pt-3 border-t border-slate-100 space-y-2"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {placements.length > 1 && (
+        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+          <span>Stock by room ({placements.length})</span>
+          <span className={`tabular-nums normal-case font-bold ${countColor}`}>
+            Total: {effectiveTotal}/{maxVal} {unit}
+          </span>
+        </div>
+      )}
+      {placements.map((placement, index) => {
+        const qty = Math.max(0, Number(placement.currentQty) || 0);
+        const displayQty = drafts[index] ?? qty;
+        const clampedValue = Math.min(maxVal, Math.max(0, displayQty));
+        const pct = Math.min(100, Math.round((clampedValue / maxVal) * 100));
+        const isHighlighted = activeRoomId !== 'all' && placements.length > 1 && placement.roomId === highlightRoomId;
+        const roomName = getRoomName(placement.roomId);
+
+        return (
+          <div
+            key={`${itemId}-${placement.roomId}-${index}`}
+            className={`rounded-xl border px-2.5 py-2 transition-colors ${
+              isHighlighted
+                ? 'border-indigo-200 bg-indigo-50/40'
+                : 'border-slate-100 bg-slate-50/70'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="min-w-0 flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: barColor }}
+                />
+                <span className="truncate">{roomName}</span>
+                {placement.subLocation && (
+                  <span className="truncate text-[10px] font-normal text-slate-400">
+                    · {placement.subLocation}
+                  </span>
+                )}
+              </span>
+              <span className={`shrink-0 text-[11px] font-bold tabular-nums ${countColor}`}>
+                {displayQty}/{maxVal} {unit}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={maxVal}
+              step={1}
+              value={clampedValue}
+              aria-label={`Stock for ${itemName} in ${roomName}`}
+              onChange={(e) => {
+                const next = Math.max(0, Number(e.target.value));
+                pendingRef.current[index] = next;
+                setDrafts((prev) => ({ ...prev, [index]: next }));
+              }}
+              onPointerUp={() => commitIndex(index, qty)}
+              onTouchEnd={() => commitIndex(index, qty)}
+              onKeyUp={() => commitIndex(index, qty)}
+              onBlur={() => commitIndex(index, qty)}
+              className="stock-slider block w-full cursor-pointer"
+              style={{
+                ['--slider-color' as string]: barColor,
+                background: `linear-gradient(to right, ${barColor} 0%, ${barColor} ${pct}%, #e2e8f0 ${pct}%, #e2e8f0 100%)`
+              }}
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const RoomIcon = ({ type, className = 'w-4 h-4' }: { type: string; className?: string }) => {
   switch (type) {
     case 'sofa':
@@ -559,6 +689,39 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     }
   };
 
+  const handleSetConsumableQty = async (id: string, placementIndex: number, nextQtyValue: number) => {
+    const target = consumables.find((c) => c.id === id);
+    if (!target) return;
+    const clampedQty = Math.max(0, Math.round(nextQtyValue));
+    const currentPlacements = consumablePlacementRows(target);
+    if (!currentPlacements[placementIndex]) return;
+    const updatedPlacements = currentPlacements.map((placement, index) =>
+      index === placementIndex ? { ...placement, currentQty: clampedQty } : placement
+    );
+    const updatedTotalQty = updatedPlacements.reduce((sum, placement) => sum + Math.max(0, Number(placement.currentQty) || 0), 0);
+    const previous = consumables;
+    setConsumables((prev) =>
+      prev.map((item) =>
+        item.id !== id
+          ? item
+          : { ...item, placements: updatedPlacements, currentQty: updatedTotalQty }
+      )
+    );
+    try {
+      const res = await fetch(`/api/consumables/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ placements: updatedPlacements })
+      });
+      if (!res.ok) throw new Error('Update failed');
+      const updated: ConsumableItem = await res.json();
+      setConsumables((prev) => prev.map((item) => (item.id === id ? updated : item)));
+    } catch {
+      setConsumables(previous);
+      triggerToast('Failed to save stock update to database');
+    }
+  };
+
   const handleRestockToPar = async (id: string, roomId?: string) => {
     const target = consumables.find((c) => c.id === id);
     if (!target) return;
@@ -913,60 +1076,99 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const roomBaseAssets = useMemo(() => {
     if (!currentRoomObj) return [];
     if (activeSubSection === 'consumables') return [];
-    return assetsForRoom(propertyAssets, activeRoomId === 'all' ? 'all' : currentRoomObj.id).filter((a) => {
-      const matchesRoom = activeRoomId === 'all' || a.roomId === currentRoomObj.id;
+    const q = searchQuery.trim().toLowerCase();
+    if (activeRoomId === 'all') {
+      return propertyAssets.filter((a) => {
+        if (!q) return true;
+        const placements = assetPlacementRows(a);
+        return (
+          a.name.toLowerCase().includes(q) ||
+          a.brandModel.toLowerCase().includes(q) ||
+          a.serialId.toLowerCase().includes(q) ||
+          (a.subLocation || '').toLowerCase().includes(q) ||
+          placements.some((p) => (p.subLocation || '').toLowerCase().includes(q) || getRoomName(p.roomId).toLowerCase().includes(q))
+        );
+      });
+    }
+    return assetsForRoom(propertyAssets, currentRoomObj.id).filter((a) => {
       const matchesSearch =
-        !searchQuery ||
-        a.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        a.brandModel.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        a.serialId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (a.subLocation || '').toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesRoom && matchesSearch;
+        !q ||
+        a.name.toLowerCase().includes(q) ||
+        a.brandModel.toLowerCase().includes(q) ||
+        a.serialId.toLowerCase().includes(q) ||
+        (a.subLocation || '').toLowerCase().includes(q);
+      return matchesSearch;
     });
-  }, [propertyAssets, currentRoomObj, activeRoomId, activeSubSection, searchQuery]);
+  }, [propertyAssets, currentRoomObj, activeRoomId, activeSubSection, searchQuery, rooms]);
 
   const roomBaseConsumables = useMemo(() => {
     if (!currentRoomObj) return [];
     if (activeSubSection === 'assets') return [];
-    return consumablesForRoom(propertyConsumables, activeRoomId === 'all' ? 'all' : currentRoomObj.id).filter((c) => {
-      const matchesRoom = activeRoomId === 'all' || c.roomId === currentRoomObj.id;
+    const q = searchQuery.trim().toLowerCase();
+    if (activeRoomId === 'all') {
+      return propertyConsumables.filter((c) => {
+        if (!q) return true;
+        const placements = consumablePlacementRows(c);
+        return (
+          c.name.toLowerCase().includes(q) ||
+          c.category.toLowerCase().includes(q) ||
+          (c.subLocation || '').toLowerCase().includes(q) ||
+          placements.some((p) => (p.subLocation || '').toLowerCase().includes(q) || getRoomName(p.roomId).toLowerCase().includes(q))
+        );
+      });
+    }
+    return consumablesForRoom(propertyConsumables, currentRoomObj.id).filter((c) => {
       const matchesSearch =
-        !searchQuery ||
-        c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.subLocation || '').toLowerCase().includes(searchQuery.toLowerCase());
-      return matchesRoom && matchesSearch;
+        !q ||
+        c.name.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        (c.subLocation || '').toLowerCase().includes(q);
+      return matchesSearch;
     });
-  }, [propertyConsumables, currentRoomObj, activeRoomId, activeSubSection, searchQuery]);
+  }, [propertyConsumables, currentRoomObj, activeRoomId, activeSubSection, searchQuery, rooms]);
 
   // Unique Spot / Furniture Zones in the active room (for filter chips)
   const roomSpotChips = useMemo(() => {
     const counts: Record<string, number> = {};
     roomBaseAssets.forEach((a) => {
-      const spot = a.subLocation || 'General Room Area';
-      counts[spot] = (counts[spot] || 0) + 1;
+      if (activeRoomId === 'all') {
+        const uniqueSpots = new Set(assetPlacementRows(a).map((p) => p.subLocation || 'General Room Area'));
+        uniqueSpots.forEach((spot) => { counts[spot] = (counts[spot] || 0) + 1; });
+      } else {
+        const spot = a.subLocation || 'General Room Area';
+        counts[spot] = (counts[spot] || 0) + 1;
+      }
     });
     roomBaseConsumables.forEach((c) => {
-      const spot = c.subLocation || 'General Room Area';
-      counts[spot] = (counts[spot] || 0) + 1;
+      if (activeRoomId === 'all') {
+        const uniqueSpots = new Set(consumablePlacementRows(c).map((p) => p.subLocation || 'General Room Area'));
+        uniqueSpots.forEach((spot) => { counts[spot] = (counts[spot] || 0) + 1; });
+      } else {
+        const spot = c.subLocation || 'General Room Area';
+        counts[spot] = (counts[spot] || 0) + 1;
+      }
     });
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
-  }, [roomBaseAssets, roomBaseConsumables]);
+  }, [roomBaseAssets, roomBaseConsumables, activeRoomId]);
 
   // Final filtered assets & consumables after applying selectedSpotFilter
   const roomFilteredAssets = useMemo(() => {
     if (selectedSpotFilter === 'ALL') return roomBaseAssets;
-    return roomBaseAssets.filter(
-      (a) => (a.subLocation || 'General Room Area') === selectedSpotFilter
+    return roomBaseAssets.filter((a) =>
+      activeRoomId === 'all'
+        ? assetPlacementRows(a).some((p) => (p.subLocation || 'General Room Area') === selectedSpotFilter)
+        : (a.subLocation || 'General Room Area') === selectedSpotFilter
     );
-  }, [roomBaseAssets, selectedSpotFilter]);
+  }, [roomBaseAssets, selectedSpotFilter, activeRoomId]);
 
   const roomFilteredConsumables = useMemo(() => {
     if (selectedSpotFilter === 'ALL') return roomBaseConsumables;
-    return roomBaseConsumables.filter(
-      (c) => (c.subLocation || 'General Room Area') === selectedSpotFilter
+    return roomBaseConsumables.filter((c) =>
+      activeRoomId === 'all'
+        ? consumablePlacementRows(c).some((p) => (p.subLocation || 'General Room Area') === selectedSpotFilter)
+        : (c.subLocation || 'General Room Area') === selectedSpotFilter
     );
-  }, [roomBaseConsumables, selectedSpotFilter]);
+  }, [roomBaseConsumables, selectedSpotFilter, activeRoomId]);
 
   // Spot-grouped structure for "Group by: Spot / Furniture" view
   const groupedSpotSections = useMemo(() => {
@@ -1006,6 +1208,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const renderAssetCard = (asset: AssetItem, _showSpotBadge = true) => {
     const spots = ROOM_SPOT_SUGGESTIONS[asset.roomId] || ROOM_SPOT_SUGGESTIONS.default;
     const locationOptions = spots.includes(asset.subLocation) ? spots : [asset.subLocation, ...spots];
+    const placements = assetPlacementRows(asset);
+    const totalAssetQty = placements.reduce((sum, placement) => sum + Math.max(1, Number(placement.quantity) || 1), 0);
     return (
       <article key={`${asset.id}-${asset.activePlacementRoomId || asset.roomId}`} onClick={() => setSelectedAsset(asset)}
         className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors cursor-pointer shadow-2xs">
@@ -1047,32 +1251,42 @@ export default function App({ initialData, initialView = 'overview', initialRoom
             {[...new Set(['Excellent', 'Good', 'Needs Repair', 'Damaged', asset.condition])].map((condition) => <option key={condition} value={condition}>{condition}</option>)}
           </select>
         </div>
+        <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+          {placements.map((placement, index) => {
+            const qty = Math.max(1, Number(placement.quantity) || 1);
+            const isCurrentRoom = activeRoomId !== 'all' && placements.length > 1 && placement.roomId === (asset.activePlacementRoomId || asset.roomId);
+            return (
+              <span
+                key={`${placement.roomId}-${index}`}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                  isCurrentRoom
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+              >
+                <span className="truncate max-w-[10rem]">{getRoomName(placement.roomId)}</span>
+                <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-800 border border-slate-200/70 tabular-nums">
+                  {qty}
+                </span>
+              </span>
+            );
+          })}
+          {placements.length > 1 && (
+            <span className="ml-auto text-[11px] font-semibold text-slate-500 tabular-nums">
+              Total: {totalAssetQty}
+            </span>
+          )}
+        </div>
       </article>
     );
   };
 
   const renderConsumableCard = (item: ConsumableItem, _showSpotBadge = true) => {
-    const status = getConsumableStatus(item);
-    const pct = Math.min(100, Math.round((item.currentQty / item.parLevel) * 100));
-    const spots = ROOM_SPOT_SUGGESTIONS[item.roomId] || ROOM_SPOT_SUGGESTIONS.default;
-    const locationOptions = spots.includes(item.subLocation) ? spots : [item.subLocation, ...spots];
-    const statusConfig = {
-      'Out of Stock': {
-        badge: 'bg-rose-50 text-rose-700 border-rose-200',
-        bar: 'bg-rose-500'
-      },
-      'Low Stock': {
-        badge: 'bg-amber-50 text-amber-800 border-amber-200',
-        bar: 'bg-amber-500'
-      },
-      Healthy: {
-        badge: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        bar: 'bg-emerald-500'
-      }
-    }[status];
+    const placements = consumablePlacementRows(item);
+    const activeRoom = item.activePlacementRoomId || item.roomId;
 
     return (
-      <article key={`${item.id}-${item.activePlacementRoomId || item.roomId}`} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
+      <article key={`${item.id}-${item.activePlacementRoomId || 'all'}`} onClick={() => setSelectedConsumable(item)} role="button" tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedConsumable(item); } }}
         className="bg-white rounded-2xl border border-slate-200 p-4 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer">
         <div className="flex items-center justify-between gap-2">
@@ -1098,26 +1312,17 @@ export default function App({ initialData, initialView = 'overview', initialRoom
             <p className="mt-1 text-xs text-slate-500">Par Target: {item.parLevel} {item.unit} · {formatINR(item.unitCost)}/{item.unit}</p>
           </div>
         </div>
-        <div className="mt-4 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-          <MapPin className="w-4 h-4 text-indigo-500 shrink-0" />
-          <select aria-label={`Location for ${item.name}`} value={item.subLocation}
-            onChange={(e) => handleMoveConsumable(item, e.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
-            {locationOptions.map((spot) => <option key={spot} value={spot}>{spot}</option>)}
-          </select>
-          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5 shrink-0">
-            <button type="button" aria-label="Decrease stock" onClick={() => handleAdjustConsumable(item.id, -1, item.activePlacementRoomId || item.roomId)} disabled={item.currentQty === 0}
-              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white disabled:opacity-40">−</button>
-            <span className={`min-w-[3.5rem] text-center px-1 text-xs font-bold ${status === 'Healthy' ? 'text-slate-900' : 'text-rose-600'}`}>{item.currentQty}/{item.parLevel}</span>
-            <button type="button" aria-label="Increase stock" onClick={() => handleAdjustConsumable(item.id, 1, item.activePlacementRoomId || item.roomId)}
-              className="w-7 h-7 rounded-lg flex items-center justify-center font-bold text-slate-700 hover:bg-white">+</button>
-          </div>
-          {item.currentQty < item.parLevel && <button type="button" onClick={() => handleRestockToPar(item.id, item.activePlacementRoomId || item.roomId)}
-            className="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold">Restock</button>}
-        </div>
-        <div className="mt-3 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-          <div className={`h-full rounded-full transition-all duration-300 ${statusConfig.bar}`} style={{ width: `${pct}%` }} />
-        </div>
+        <ConsumableRoomSliders
+          itemId={item.id}
+          itemName={item.name}
+          placements={placements}
+          parLevel={item.parLevel}
+          unit={item.unit}
+          activeRoomId={activeRoomId}
+          highlightRoomId={activeRoom}
+          getRoomName={getRoomName}
+          onCommit={(index, nextQty) => handleSetConsumableQty(item.id, index, nextQty)}
+        />
       </article>
     );
   };
@@ -1260,10 +1465,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
             ] as const).map((item) => {
               const Icon = item.icon;
               const isActive = activeView === 'room' && activeRoomId === 'all' && activeSubSection === item.subsection;
-              const count = visibleRooms.reduce((sum, room) => {
-                const stats = roomStatsMap[room.id];
-                return sum + (item.id === 'assets' ? stats?.assetsCount ?? 0 : stats?.consumablesCount ?? 0);
-              }, 0);
+              const count = item.id === 'assets'
+                ? propertyAssets.length
+                : propertyConsumables.length;
               const hasAlert = visibleRooms.some((room) => {
                 const stats = roomStatsMap[room.id];
                 return item.id === 'assets'
@@ -2233,13 +2437,37 @@ function ConsumableDetailModal({
               <button type="button" aria-label="Remove room" disabled={placements.length < 2} onClick={() => setPlacements((rows) => rows.filter((_, i) => i !== index))} className="mb-0.5 rounded-lg px-2 py-2 text-slate-500 hover:bg-white disabled:opacity-30"><X className="h-4 w-4" /></button>
             </div>)}
           </section>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-[0.85fr_1.35fr_0.85fr_0.95fr] gap-3">
             <label className="text-xs font-semibold text-slate-700">Current Qty
               <input type="number" min="0" value={currentQty} readOnly aria-readonly="true" title="Sum of quantities assigned to rooms" className="mt-1 w-full cursor-not-allowed rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-normal text-slate-600" />
             </label>
-            <label className="text-xs font-semibold text-slate-700">Par Target
-              <input type="number" min="1" value={parLevel} onChange={(e) => setParLevel(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-normal" />
-            </label>
+            <div className="text-xs font-semibold text-slate-700">
+              <label htmlFor="edit-par-target">Par Target</label>
+              <div className="mt-1 flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:border-indigo-500">
+                <button
+                  type="button"
+                  aria-label="Decrease par target"
+                  disabled={parLevel <= 1}
+                  onClick={() => setParLevel((prev) => Math.max(1, (Number(prev) || 1) - 1))}
+                  className="w-7 h-9 shrink-0 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 font-bold cursor-pointer"
+                >−</button>
+                <input
+                  id="edit-par-target"
+                  type="number"
+                  min="1"
+                  value={parLevel}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setParLevel(Number(e.target.value))}
+                  className="min-w-0 flex-1 w-full border-0 bg-transparent px-1 py-2 text-center text-sm font-normal text-slate-900 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  aria-label="Increase par target"
+                  onClick={() => setParLevel((prev) => Math.max(1, (Number(prev) || 0) + 1))}
+                  className="w-7 h-9 shrink-0 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold cursor-pointer"
+                >+</button>
+              </div>
+            </div>
             <label className="text-xs font-semibold text-slate-700">Unit
               <span className="relative mt-1 block"><select value={unit} onChange={(e) => setUnit(e.target.value)} className="w-full appearance-none rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-9 text-sm font-normal">
                 {[...new Set([...COMMON_CONSUMABLE_UNITS, unit])].map((value) => <option key={value} value={value}>{value}</option>)}
@@ -2633,17 +2861,33 @@ function AddItemModal({
             <>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label htmlFor="add-par-target" className="block text-xs font-semibold text-slate-700 mb-1">
                     Par Target
                   </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={parLevel}
-                    onFocus={(e) => e.currentTarget.select()}
-                    onChange={(e) => setParLevel(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
+                  <div className="flex items-center rounded-xl border border-slate-300 bg-white overflow-hidden focus-within:border-indigo-500">
+                    <button
+                      type="button"
+                      aria-label="Decrease par target"
+                      disabled={parLevel <= 1}
+                      onClick={() => setParLevel((prev) => Math.max(1, (Number(prev) || 1) - 1))}
+                      className="w-8 h-9 shrink-0 flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:opacity-35 font-bold cursor-pointer"
+                    >−</button>
+                    <input
+                      id="add-par-target"
+                      type="number"
+                      min="1"
+                      value={parLevel}
+                      onFocus={(e) => e.currentTarget.select()}
+                      onChange={(e) => setParLevel(Number(e.target.value))}
+                      className="min-w-0 flex-1 w-full border-0 bg-transparent px-1 py-2 text-center text-sm text-slate-900 tabular-nums focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Increase par target"
+                      onClick={() => setParLevel((prev) => Math.max(1, (Number(prev) || 0) + 1))}
+                      className="w-8 h-9 shrink-0 flex items-center justify-center text-slate-600 hover:bg-slate-100 font-bold cursor-pointer"
+                    >+</button>
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
