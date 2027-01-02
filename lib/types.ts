@@ -119,6 +119,15 @@ export interface SpotGroup {
   consumables: ConsumableItem[];
 }
 
+export interface TodoItem {
+  id: string;
+  propertyId: string;
+  title: string;
+  completed: boolean;
+  createdAt: string;
+  completedAt?: string;
+}
+
 export interface AddModalConfig {
   type: 'asset' | 'consumable';
   roomId: string;

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
+import ActionCenterTodoList from '@/components/ActionCenterTodoList';
 import {
   LayoutDashboard,
   Package,
@@ -3186,7 +3187,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
                 <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
                   <header className="mb-3 flex items-center justify-between gap-3">
                     <h2 className="text-sm sm:text-base font-bold text-slate-900">Consumables Below Par Level</h2>
@@ -3260,7 +3261,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                     </div>
                   )}
                 </section>
+                <ActionCenterTodoList propertyId={selectedPropertyId} />
               </div>
+
             </div>
           )}
 
