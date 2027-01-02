@@ -2417,9 +2417,9 @@ export default function App({ initialData, initialView = 'overview', initialRoom
               Loading inventory from MongoDB...
             </div>
           )}
-          {!isLoadingData && activeView === 'room' && currentRoomObj && (
-            <div className="space-y-4">
-              {/* Room Header Card */}
+          {!isLoadingData && activeView === 'room' && currentRoomObj && (() => {
+            const showExplorerBarFirst = isRoomFolderMode && selectedSpotFilter !== 'ALL';
+            const roomHeaderCard = (
               <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-2xs">
                 {/* Row 1: Synchronized Subsection Tabs + "Group by: Spot / Furniture" Toggle */}
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -2480,6 +2480,10 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 </div>
 
               </div>
+            );
+            return (
+            <div className="space-y-4">
+              {!showExplorerBarFirst && roomHeaderCard}
               {/* Row 2: Room Count Cards (only in "All Fixed Assets" / "All Consumables & Amenities" view) */}
               {activeRoomId === 'all' && allViewRoomCounts.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
@@ -2701,6 +2705,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             </button>
                           </div>
                         </div>
+
+                        {roomHeaderCard}
 
                         {/* Folder Contents directly on the open canvas */}
                         {activeSpotGroup.totalItems === 0 ? (
@@ -3149,7 +3155,8 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 )
               )}
             </div>
-          )}
+            );
+          })()}
 
           {/* =================================================================
               VIEW B: ACTION CENTER / GLOBAL OVERVIEW
