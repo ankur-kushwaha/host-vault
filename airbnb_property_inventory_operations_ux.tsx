@@ -610,6 +610,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
   const [activeSubSection, setActiveSubSection] = useState('all');
   // Spot / Furniture Sub-location Filtering & Grouping State
   const [selectedSpotFilter, setSelectedSpotFilter] = useState('ALL');
+  const [selectedAllViewRoomId, setSelectedAllViewRoomId] = useState('ALL');
   const [groupBySpot, setGroupBySpot] = useState(
     () => initialView === 'room' && initialRoomId !== 'all'
   );
@@ -881,6 +882,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     setActiveRoomId('all');
     setActiveSubSection(subSection);
     setSelectedSpotFilter('ALL');
+    setSelectedAllViewRoomId('ALL');
     setGroupBySpot(false);
     setShowAllExpanded(false);
     setMobileNavOpen(false);
@@ -1575,24 +1577,53 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     return Object.entries(counts).map(([name, count]) => ({ name, count }));
   }, [roomBaseAssets, roomBaseConsumables, activeRoomId]);
 
-  // Final filtered assets & consumables after applying selectedSpotFilter
+  // Room counts for "All Fixed Assets" / "All Consumables & Amenities" view
+  const allViewRoomCounts = useMemo(() => {
+    if (activeRoomId !== 'all') return [];
+    return visibleRooms.map((room) => {
+      const assetsCount = roomBaseAssets.filter((a) =>
+        assetPlacementRows(a).some((p) => p.roomId === room.id)
+      ).length;
+      const consumablesCount = roomBaseConsumables.filter((c) =>
+        consumablePlacementRows(c).some((p) => p.roomId === room.id)
+      ).length;
+      return {
+        room,
+        count: assetsCount + consumablesCount,
+      };
+    });
+  }, [activeRoomId, visibleRooms, roomBaseAssets, roomBaseConsumables]);
+
+  // Final filtered assets & consumables after applying selectedSpotFilter and selectedAllViewRoomId
   const roomFilteredAssets = useMemo(() => {
-    if (selectedSpotFilter === 'ALL') return roomBaseAssets;
-    return roomBaseAssets.filter((a) =>
+    let list = roomBaseAssets;
+    if (activeRoomId === 'all' && selectedAllViewRoomId !== 'ALL') {
+      list = list.filter((a) =>
+        assetPlacementRows(a).some((p) => p.roomId === selectedAllViewRoomId)
+      );
+    }
+    if (selectedSpotFilter === 'ALL') return list;
+    return list.filter((a) =>
       activeRoomId === 'all'
         ? assetPlacementRows(a).some((p) => (p.subLocation || '').trim() === selectedSpotFilter)
         : (a.subLocation || '').trim() === selectedSpotFilter
     );
-  }, [roomBaseAssets, selectedSpotFilter, activeRoomId]);
+  }, [roomBaseAssets, selectedSpotFilter, activeRoomId, selectedAllViewRoomId]);
 
   const roomFilteredConsumables = useMemo(() => {
-    if (selectedSpotFilter === 'ALL') return roomBaseConsumables;
-    return roomBaseConsumables.filter((c) =>
+    let list = roomBaseConsumables;
+    if (activeRoomId === 'all' && selectedAllViewRoomId !== 'ALL') {
+      list = list.filter((c) =>
+        consumablePlacementRows(c).some((p) => p.roomId === selectedAllViewRoomId)
+      );
+    }
+    if (selectedSpotFilter === 'ALL') return list;
+    return list.filter((c) =>
       activeRoomId === 'all'
         ? consumablePlacementRows(c).some((p) => (p.subLocation || '').trim() === selectedSpotFilter)
         : (c.subLocation || '').trim() === selectedSpotFilter
     );
-  }, [roomBaseConsumables, selectedSpotFilter, activeRoomId]);
+  }, [roomBaseConsumables, selectedSpotFilter, activeRoomId, selectedAllViewRoomId]);
 
   // Spot folders (non-empty spot) vs loose items linked directly to the room (empty spot)
   const groupedSpotSections = useMemo(() => {
@@ -1678,7 +1709,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     return (
       <article
         key={`${asset.id}-${activeRoom}`}
-        draggable={activeRoomId !== 'all'}
         onDragStart={(e) => {
           if ((e.target as HTMLElement | null)?.closest('input, select, button')) {
             e.preventDefault();
@@ -1787,7 +1817,6 @@ export default function App({ initialData, initialView = 'overview', initialRoom
     return (
       <article
         key={`${item.id}-${item.activePlacementRoomId || 'all'}`}
-        draggable={activeRoomId !== 'all'}
         onDragStart={(e) => {
           if ((e.target as HTMLElement | null)?.closest('input, select, button')) {
             e.preventDefault();
@@ -2389,7 +2418,51 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                 </div>
 
               </div>
-              {/* Row 2: Spot / Furniture Filter Chips Bar (only in flat "All Inventory" views) */}
+              {/* Row 2: Room Count Cards (only in "All Fixed Assets" / "All Consumables & Amenities" view) */}
+              {activeRoomId === 'all' && allViewRoomCounts.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAllViewRoomId('ALL')}
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${selectedAllViewRoomId === 'ALL'
+                      ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950 shadow-2xs'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                  >
+                    <span className="truncate text-xs font-semibold">All Rooms</span>
+                    <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${selectedAllViewRoomId === 'ALL'
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 text-slate-600'
+                      }`}>
+                      {roomBaseAssets.length + roomBaseConsumables.length}
+                    </span>
+                  </button>
+                  {allViewRoomCounts.map(({ room, count }) => {
+                    const isSelected = selectedAllViewRoomId === room.id;
+                    return (
+                      <button
+                        key={room.id}
+                        type="button"
+                        onClick={() => setSelectedAllViewRoomId(isSelected ? 'ALL' : room.id)}
+                        className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-all cursor-pointer ${isSelected
+                          ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950 shadow-2xs'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50'
+                          }`}
+                      >
+                        <span className="truncate text-xs font-semibold">{room.name}</span>
+                        <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold ${isSelected
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                          }`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Row 3: Spot / Furniture Filter Chips Bar (only in flat "All Inventory" views) */}
               {!isRoomFolderMode && roomSpotChips.length > 0 && (
                 <div className="flex items-center gap-2 overflow-x-auto py-1">
                   <span className="text-[13px] font-medium text-slate-500 flex items-center gap-1.5 shrink-0 mr-1">
@@ -2587,7 +2660,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                             )}
                           </div>
                         ) : (
-                          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                             {activeSpotGroup.assets.map((asset) => renderAssetCard(asset, false))}
                             {activeSpotGroup.consumables.map((con) => renderConsumableCard(con, false))}
                           </div>
@@ -2735,7 +2808,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                     </div>
                                   </div>
 
-                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                     {group.assets.map((asset) => renderAssetCard(asset, false))}
                                     {group.consumables.map((con) => renderConsumableCard(con, false))}
                                   </div>
@@ -2791,7 +2864,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                     Drop an item here to keep it directly in {currentRoomObj.name} without a folder.
                                   </div>
                                 ) : (
-                                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                     {roomUnfiledAssets.map((asset) => renderAssetCard(asset, false))}
                                     {roomUnfiledConsumables.map((con) => renderConsumableCard(con, false))}
                                   </div>
@@ -2987,7 +3060,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                                   </span>
                                 </div>
                               )}
-                              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                 {roomUnfiledAssets.map((asset) => renderAssetCard(asset, false))}
                                 {roomUnfiledConsumables.map((con) => renderConsumableCard(con, false))}
                               </div>
@@ -3007,7 +3080,7 @@ export default function App({ initialData, initialView = 'overview', initialRoom
                     No items match this room and filter.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                     {roomFilteredAssets.map((asset) => renderAssetCard(asset, true))}
                     {roomFilteredConsumables.map((item) => renderConsumableCard(item, true))}
                   </div>
