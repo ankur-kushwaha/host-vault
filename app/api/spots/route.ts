@@ -31,6 +31,7 @@ export async function PATCH(req: Request) {
     const propertyId = String(body.propertyId || '').trim();
     const roomId = String(body.roomId || '').trim();
     const spotName = String(body.spotName || '').trim();
+    const newSpotName = typeof body.newSpotName === 'string' ? body.newSpotName.trim() : '';
     const removePhoto = Boolean(body.removePhoto);
     const incomingPhoto = typeof body.photoDataUrl === 'string' ? body.photoDataUrl : undefined;
 
@@ -53,7 +54,55 @@ export async function PATCH(req: Request) {
 
     const db = await getDb();
     const col = db.collection<SpotFolderMeta>('spots');
-    const id = makeSpotId(propertyId, roomId, spotName);
+    const oldId = makeSpotId(propertyId, roomId, spotName);
+    const targetSpotName = newSpotName || spotName;
+    const isRenaming = Boolean(newSpotName && newSpotName !== spotName);
+    const id = makeSpotId(propertyId, roomId, targetSpotName);
+
+    if (isRenaming) {
+      const escaped = spotName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const spotRegex = new RegExp(`^\\s*${escaped}\\s*$`, 'i');
+
+      // Update top-level subLocation on assets & consumables
+      await Promise.all([
+        db.collection('assets').updateMany(
+          { propertyId, roomId, subLocation: spotRegex },
+          { $set: { subLocation: targetSpotName } }
+        ),
+        db.collection('assets').updateMany(
+          { propertyId, 'placements.roomId': roomId, 'placements.subLocation': spotRegex },
+          { $set: { 'placements.$[elem].subLocation': targetSpotName } },
+          { arrayFilters: [{ 'elem.roomId': roomId, 'elem.subLocation': spotRegex }] }
+        ),
+        db.collection('consumables').updateMany(
+          { propertyId, roomId, subLocation: spotRegex },
+          { $set: { subLocation: targetSpotName } }
+        ),
+        db.collection('consumables').updateMany(
+          { propertyId, 'placements.roomId': roomId, 'placements.subLocation': spotRegex },
+          { $set: { 'placements.$[elem].subLocation': targetSpotName } },
+          { arrayFilters: [{ 'elem.roomId': roomId, 'elem.subLocation': spotRegex }] }
+        )
+      ]);
+
+      // Move existing spot photo metadata if no new photo or removal was specified
+      if (!removePhoto && !incomingPhoto) {
+        const existingOld = await col.findOne({ id: oldId }, { projection: { _id: 0 } });
+        if (existingOld) {
+          await col.deleteOne({ id: oldId });
+          const movedDoc: SpotFolderMeta = {
+            ...existingOld,
+            id,
+            spotName: targetSpotName,
+            updatedAt: new Date().toISOString()
+          };
+          await col.updateOne({ id }, { $set: movedDoc }, { upsert: true });
+          return NextResponse.json(movedDoc);
+        }
+      } else if (oldId !== id) {
+        await col.deleteOne({ id: oldId });
+      }
+    }
 
     if (removePhoto) {
       await col.deleteOne({ id });
@@ -61,7 +110,7 @@ export async function PATCH(req: Request) {
         id,
         propertyId,
         roomId,
-        spotName,
+        spotName: targetSpotName,
         deleted: true
       });
     }
@@ -69,7 +118,7 @@ export async function PATCH(req: Request) {
     if (!incomingPhoto) {
       const existing = await col.findOne({ id }, { projection: { _id: 0 } });
       return NextResponse.json(
-        existing ?? { id, propertyId, roomId, spotName }
+        existing ?? { id, propertyId, roomId, spotName: targetSpotName }
       );
     }
 
@@ -77,7 +126,7 @@ export async function PATCH(req: Request) {
       id,
       propertyId,
       roomId,
-      spotName,
+      spotName: targetSpotName,
       photoDataUrl: incomingPhoto,
       updatedAt: new Date().toISOString()
     };
