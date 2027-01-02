@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import ActionCenterTodoList from '@/components/ActionCenterTodoList';
+import VoiceOpsAgent from '@/components/VoiceOpsAgent';
 import {
   LayoutDashboard,
   Package,
@@ -3516,6 +3517,24 @@ export default function App({ initialData, initialView = 'overview', initialRoom
           onAdd={handleAddNewRoom}
         />
       )}
+
+      <VoiceOpsAgent
+        activePropertyId={selectedPropertyId}
+        onDataMutated={() => {
+          fetch('/api/inventory')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data: InventoryData | null) => {
+              if (!data) return;
+              setProperties(data.properties);
+              setRooms(data.rooms);
+              setConsumables(data.consumables);
+              setAssets(data.assets);
+              setSpots(data.spots ?? []);
+              setSettings(data.settings);
+            })
+            .catch(() => {});
+        }}
+      />
     </div>
   );
 }
